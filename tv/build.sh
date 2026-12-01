@@ -2,9 +2,9 @@
 set -euo pipefail
 mkdir -p work/apks evidence
 cd work
-url=https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1121.iso
-curl -fL --retry 3 --max-time 1200 "$url" -o base.iso
-echo '0f6faccf5fb63b99f70dc7523db6492c20be6f66d9fbb263ba318e7049766441  base.iso' | sha256sum -c -
+url=https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1530.iso
+if [[ ! -s base.iso ]]; then curl -fL --retry 3 --max-time 1200 "$url" -o base.iso; fi
+echo '0c86cb65f63a266043e9f3907fb7d01d792aadd8856c6b8d0871a326168252cb  base.iso' | sha256sum -c -
 xorriso -osirrox on -indev base.iso -extract /lineage/system.img system.img
 mountdir=$(mktemp -d)
 trap 'if mountpoint -q "$mountdir"; then sudo umount "$mountdir"; fi; rmdir "$mountdir"' EXIT
@@ -12,6 +12,7 @@ truncate -s +1600M system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
 sudo resize2fs system.img
 sudo mount -o loop system.img "$mountdir"
+sudo find "$mountdir" -type f \( -iname '*iwlwifi*' -o -iname 'iwlmvm*' -o -iname 'iwldvm*' -o -iname 'i915*' -o -iname 'xe.ko*' -o -iname '*drv_video*' -o -name 'media_codecs*.xml' -o -iname '*iris*' -o -iname '*crocus*' -o -iname '*vulkan.intel*' \) -printf '%P\n' | sort | tee ../evidence/intel-inventory.txt
 target="$mountdir/system/etc/tv-apks"
 sudo mkdir -p "$target"
 while IFS=$'\t' read -r name url digest; do

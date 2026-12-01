@@ -11,6 +11,22 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: base-cache
+        with:
+          path: work/base.iso
+          key: capiva-microg-0c86cb65
+      - name: Preserve verified upstream image across mirror rotations
+        if: steps.base-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p work
+          curl -fL --retry 3 --max-time 1200 https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1530.iso -o work/base.iso
+          echo '0c86cb65f63a266043e9f3907fb7d01d792aadd8856c6b8d0871a326168252cb  work/base.iso' | sha256sum -c -
+      - uses: actions/cache/save@v4
+        if: steps.base-cache.outputs.cache-hit != 'true'
+        with:
+          path: work/base.iso
+          key: capiva-microg-0c86cb65
       - name: Prepare build and virtual boot tools
         run: |
           if [ "$(df --output=avail -BG . | tail -1 | tr -dc 0-9)" -lt 24 ]; then sudo rm -rf /usr/share/dotnet /opt/ghc; fi
