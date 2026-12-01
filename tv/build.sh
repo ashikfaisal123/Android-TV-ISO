@@ -18,7 +18,7 @@ while IFS=$'\t' read -r name url digest; do
     # F-Droid already ships in the base. Preserve the publisher signature.
     [[ "$name" == org.fdroid.fdroid ]] && continue
     file="apks/$name.apk"
-    curl -fsSL --retry 3 --max-time 300 "$url" -o "$file" || {
+    curl -A 'Mozilla/5.0' -fsSL --retry 3 --max-time 300 "$url" -o "$file" || {
         [[ "$url" == https://f-droid.org/repo/* ]] || exit 1
         curl -fsSL --retry 2 "https://ftp.fau.de/fdroid/repo/${url##*/}" -o "$file"
     }
@@ -33,12 +33,16 @@ while IFS=$'\t' read -r name url digest; do
 done < ../tv/apps.tsv
 test -s "$target/arc.apk"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
-# Use the same SELinux file type as adjacent system configuration.
-sudo find "$target" -exec chcon --reference="$mountdir/system/etc/hosts" {} + || sudo find "$target" -exec setfattr -n security.selinux -v 'u:object_r:system_file:s0' {} +
 printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null
-sudo chcon --reference="$mountdir/system/etc/hosts" "$mountdir/system/etc/init/tv-setup.rc" || sudo setfattr -n security.selinux -v 'u:object_r:system_file:s0' "$mountdir/system/etc/init/tv-setup.rc"
 test -s "$mountdir/system/etc/init/tv-setup.rc"
+(
+    cd "$mountdir"
+    find system/etc/tv-apks system/etc/init/tv-setup.rc -print | while read -r entry; do
+        printf 'ea_set /%s security.selinux "u:object_r:system_file:s0"\n' "$entry"
+    done
+) > labels.txt
 sudo umount "$mountdir"
+sudo debugfs -w -f labels.txt system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
 sudo resize2fs -M system.img
 xorriso -indev base.iso -outdev ../Android-TV-Intel-Live-Test.iso -compliance iso_9660_level=3 -map system.img /lineage/system.img -boot_image any replay -commit

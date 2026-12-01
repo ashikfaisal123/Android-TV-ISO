@@ -13,9 +13,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Prepare build and virtual boot tools
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          if [ "$(df --output=avail -BG . | tail -1 | tr -dc 0-9)" -lt 24 ]; then sudo rm -rf /usr/share/dotnet /opt/ghc; fi
           sudo apt-get update -qq
-          sudo apt-get install -y xorriso e2fsprogs attr qemu-system-x86 ovmf tesseract-ocr
+          sudo apt-get install -y xorriso e2fsprogs attr qemu-system-x86 ovmf tesseract-ocr qemu-system-gui xvfb xauth
       - name: Build single hybrid test ISO
         run: bash tv/build.sh
       - name: Check boot catalog and firmware launches
@@ -26,6 +26,8 @@ jobs:
           path: Android-TV-Intel-Live-Test.iso
           archive: false
           retention-days: 7
+      - name: Exercise Android startup and Home in an isolated guest
+        run: bash tv/android-guest.sh
       - name: Collect verification records
         if: always()
         uses: actions/upload-artifact@v4
