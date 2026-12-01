@@ -1,0 +1,59 @@
+name: Live USB baseline
+on:
+  push:
+    paths: ['.github/workflows/live.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Install image inspection and virtual boot tools
+        run: sudo apt-get update -qq && sudo apt-get install -y xorriso qemu-system-x86 ovmf tesseract-ocr
+      - name: Download and authenticate upstream bytes against the pinned checksum
+        run: |
+          mkdir evidence
+          curl -fL --retry 4 --max-time 1800 -o base.iso https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1121.iso
+          echo '0f6faccf5fb63b99f70dc7523db6492c20be6f66d9fbb263ba318e7049766441  base.iso' | sha256sum -c - | tee evidence/digest.txt
+          xorriso -indev base.iso -report_el_torito plain -report_system_area plain > evidence/boot-layout.txt
+          xorriso -indev base.iso -find / -type f -exec lsdl > evidence/files.txt
+      - name: Boot a read-only virtual USB with UEFI and legacy BIOS
+        shell: bash
+        run: |
+          set -eu
+          failures=0
+          for mode in bios uefi; do
+            fw=()
+            if [[ "$mode" == uefi ]]; then
+              cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
+              fw=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=vars.fd)
+            fi
+            accel=(-accel tcg -cpu max)
+            if [[ -w /dev/kvm ]]; then accel=(-accel kvm -cpu host); fi
+            qemu-system-x86_64 "${accel[@]}" "${fw[@]}" -m 3584 -smp 2 -device qemu-xhci -drive if=none,id=stick,file=base.iso,format=raw,readonly=on -device usb-storage,drive=stick,bootindex=1 -display none -nic none -serial file:evidence/$mode-serial.txt -monitor unix:/tmp/$mode,server=on,wait=off -daemonize
+            sleep 7
+            python3 - "$mode" <<'PY'
+          import os, socket, sys, time
+          mode = sys.argv[1]
+          s = socket.socket(socket.AF_UNIX)
+          s.connect('/tmp/' + mode)
+          def command(line):
+              s.sendall((line + '\n').encode())
+              time.sleep(1)
+          command('screendump ' + os.path.abspath('evidence/' + mode + '-first.ppm'))
+          time.sleep(90)
+          command('screendump ' + os.path.abspath('evidence/' + mode + '-later.ppm'))
+          command('quit')
+          PY
+            for img in evidence/$mode-*.ppm; do tesseract "$img" "${img%.ppm}" 2>/dev/null; done
+            if ! grep -Eiq 'lineage|capiva|android|linux version' evidence/$mode-*.txt; then failures=1; fi
+          done
+          exit "$failures"
+      - name: Save boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-usb-baseline-evidence
+          path: evidence/
