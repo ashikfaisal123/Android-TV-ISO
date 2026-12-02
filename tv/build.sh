@@ -35,6 +35,7 @@ while IFS=$'\t' read -r name url digest; do
 done < ../tv/apps.tsv
 test -s "$target/arc.apk"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
+sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
 printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null
 test -s "$mountdir/system/etc/init/tv-setup.rc"
 (
@@ -47,7 +48,7 @@ sudo umount "$mountdir"
 sudo debugfs -w -f labels.txt system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
 sudo resize2fs -M system.img
-xorriso -indev base.iso -outdev ../Android-TV-Intel-Live-Test.iso -compliance iso_9660_level=3 -map system.img /lineage/system.img -boot_image any replay -commit
+xorriso -indev base.iso -outdev ../Android-TV-Intel-Installer.iso -compliance iso_9660_level=3 -map system.img /lineage/system.img -boot_image any replay -commit
 cd ..
-sha256sum Android-TV-Intel-Live-Test.iso | tee evidence/sha256.txt
-xorriso -indev Android-TV-Intel-Live-Test.iso -report_el_torito plain -report_system_area plain > evidence/boot-layout.txt
+sha256sum Android-TV-Intel-Installer.iso | tee evidence/sha256.txt
+xorriso -indev Android-TV-Intel-Installer.iso -report_el_torito plain -report_system_area plain > evidence/boot-layout.txt

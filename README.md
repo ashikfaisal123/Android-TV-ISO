@@ -1,10 +1,19 @@
 # Android TV ISO
 
-Intel x86_64 live USB test based on the 2026-12-01 microG edition of CapivaOS (LineageOS 24). The Actions build creates one raw ISO. The firmware test checks for recognizable boot text in both BIOS and UEFI. It does not certify Android startup or TV hardware.
+Intel x86_64 installer and live USB based on the 2026-12-01 microG edition of CapivaOS (LineageOS 24). The Actions build creates one raw ISO. The firmware test checks for recognizable boot text in both BIOS and UEFI. It does not certify Android startup or TV hardware.
+
+## Install to the mini PC’s internal drive
+
+1. Download **Android-TV-Intel-Installer.iso** from the successful GitHub Actions run. Compare its SHA-256 with the run's `sha256.txt`. Flash a separate USB stick using Rufus ISO Image mode and NTFS.
+2. Start the mini PC's UEFI boot menu, select the USB, and choose the plain **LineageOS** entry. Open **Installer** from the desktop or app list after Android setup.
+3. Select an existing **ext4** partition on the internal SSD, check the disk name and capacity, and use **AndroidTV** as the folder. Select an image for the system and a folder for user data. A dedicated disk needs a GPT partition table, a FAT32 EFI System Partition and an ext4 data partition. Prepare blank disks before starting the installer. Back up existing data before changing partitions.
+4. When installation completes, shut down, unplug the USB and boot the internal **LineageOS** entry. Complete Android setup on the SSD. Restart and check that Arc, display settings and installed apps persist.
+
+The installer test uses a GPT virtual disk with an EFI System Partition and ext4. It exercises the installer service with ISO media attached, then boots from its generated EFI entry with the ISO detached and checks a saved data marker on the next boot. The launch path through the installer UI, legacy BIOS installs and physical Intel peripherals need hardware verification.
 
 ## Make a persistent test USB on Windows
 
-Download the ISO artifact from the candidate build while signed in to GitHub. Compare its SHA-256 using `Get-FileHash .\Android-TV-Intel-Live-Test.iso` with `sha256.txt` from the same run. Use [Rufus](https://rufus.ie/) with a spare 16 GB or larger stick. Check its drive letter and capacity before Start, which erases the selected USB drive. Choose ISO Image mode and NTFS. Boot the USB and select **LineageOS (persistent: keep data on the USB stick)**. Select a data image size that fits. The ordinary live entry keeps changes only in memory. The test does not need the installer.
+Download the ISO artifact from the candidate build while signed in to GitHub. Compare its SHA-256 using `Get-FileHash .\Android-TV-Intel-Installer.iso` with `sha256.txt` from the same run. Use [Rufus](https://rufus.ie/) with a spare 16 GB or larger stick. Check its drive letter and capacity before Start, which erases the selected USB drive. Choose ISO Image mode and NTFS. Boot the USB and select **LineageOS (persistent: keep data on the USB stick)**. Select a data image size that fits. The ordinary live entry keeps changes only in memory. The test does not need the installer.
 
 ## TV settings and hardware checks
 

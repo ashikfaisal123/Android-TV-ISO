@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image=Android-TV-Intel-Live-Test.iso
+image=Android-TV-Intel-Installer.iso
 xorriso -osirrox on -indev "$image" -extract /lineage/kernel work/kernel -extract /lineage/initrd.img work/initrd.img
 accel=(-accel tcg -cpu max)
 if [[ -w /dev/kvm ]]; then accel=(-accel kvm -cpu host); fi

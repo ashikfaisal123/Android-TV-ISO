@@ -1,5 +1,11 @@
 #!/system/bin/sh
 # Apply defaults once to each interactive user. Keep removed apps removed.
+if [ "$(getprop ro.boot.tvinstalltest)" = 1 ]; then
+    {
+        /system/bin/sh /system/etc/tv-apks/install-ci-guest.sh || echo TVINSTALL_FAILED
+    } > /dev/ttyS0 2>&1
+    exit
+fi
 user=$(am get-current-user)
 tries=0
 while [ "$user" = 0 ] && [ "$(getprop ro.fw.mu.headless_system_user)" = true ]; do
@@ -61,6 +67,17 @@ fi
 # Only the isolated CI guest sets this kernel boot property.
 if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
     {
+        if [ "$(getprop ro.boot.tvpersisttest)" = 1 ] &&
+                [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
+                ! grep -qw pc.live=1 /proc/cmdline; then
+            if [ -f "$state/ci-persistent-marker" ]; then
+                echo 'TVPERSIST saved marker found'
+            else
+                touch "$state/ci-persistent-marker"
+                echo 'TVPERSIST first boot'
+            fi
+            sync
+        fi
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
         cat /proc/version
         wm size

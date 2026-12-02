@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-iso=Android-TV-Intel-Live-Test.iso
+iso=Android-TV-Intel-Installer.iso
 for mode in bios uefi; do
     fw=()
     if [[ "$mode" == uefi ]]; then
