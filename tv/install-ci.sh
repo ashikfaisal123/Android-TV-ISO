@@ -30,7 +30,7 @@ run_guest() {
         -drive if=pflash,format=raw,file=work/install-vars.fd \
         -drive if=none,id=target,format=raw,file="$disk" -device ide-hd,drive=target,bus=ide.1 \
         -serial file:"$serial" -pidfile work/install-guest.pid "$@" > "evidence/${phase}-qemu.txt" 2>&1 &
-    local wrapper=$! success=1
+    local wrapper=$! success=1 clean_exit=0
     trap 'if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     for _ in {1..180}; do
         if grep -Fq "$marker" "$serial" 2>/dev/null; then success=0; break; fi
@@ -38,6 +38,19 @@ run_guest() {
         kill -0 "$wrapper" 2>/dev/null || break
         sleep 5
     done
+    if [[ "$success" == 0 && "$phase" != install ]]; then
+        for _ in {1..45}; do
+            if ! kill -0 "$wrapper" 2>/dev/null; then
+                if wait "$wrapper"; then clean_exit=1; fi
+                break
+            fi
+            sleep 2
+        done
+        if [[ "$clean_exit" != 1 ]]; then
+            echo "$phase did not shut down normally"
+            success=1
+        fi
+    fi
     if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi
     wait "$wrapper" || true
     trap - EXIT
@@ -59,7 +72,7 @@ mdir -i "$esp" ::/EFI/BOOT/
 mdir -i "$esp" ::/EFI/LineageOS/
 mcopy -i "$esp" ::/EFI/LineageOS/grub.cfg work/installed-grub.cfg
 grep -E 'linux[[:space:]].*pc.src=AndroidTV .*pc.id=' work/installed-grub.cfg
-sed -E '/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/$/ androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200/' work/installed-grub.cfg > work/test-grub.cfg
+sed -E '/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet$//; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/$/ loglevel=6 androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200/' work/installed-grub.cfg > work/test-grub.cfg
 mcopy -o -i "$esp" work/test-grub.cfg ::/EFI/LineageOS/grub.cfg
 sync
 

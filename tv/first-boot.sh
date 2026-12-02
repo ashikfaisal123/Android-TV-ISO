@@ -6,9 +6,23 @@ if [ "$(getprop ro.boot.tvinstalltest)" = 1 ]; then
     } > /dev/ttyS0 2>&1
     exit
 fi
+persist_test=0
+if [ "$(getprop ro.boot.tvpersisttest)" = 1 ] &&
+        [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
+        ! grep -qw pc.live=1 /proc/cmdline; then
+    persist_test=1
+    echo "TVPERSIST entering Android check" > /dev/ttyS0
+fi
 user=$(am get-current-user)
 tries=0
 while [ "$user" = 0 ] && [ "$(getprop ro.fw.mu.headless_system_user)" = true ]; do
+    if [ "$persist_test" = 1 ] && [ "$tries" -lt 30 ]; then
+        owner=$(cmd user get-main-user)
+        case "$owner" in
+            ''|0|*[!0-9]*) ;;
+            *) am switch-user "$owner" > /dev/ttyS0 2>&1 ;;
+        esac
+    fi
     sleep 3
     user=$(am get-current-user)
     tries=$((tries+1))
@@ -67,9 +81,7 @@ fi
 # Only the isolated CI guest sets this kernel boot property.
 if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
     {
-        if [ "$(getprop ro.boot.tvpersisttest)" = 1 ] &&
-                [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
-                ! grep -qw pc.live=1 /proc/cmdline; then
+        if [ "$persist_test" = 1 ]; then
             if [ -f "$state/ci-persistent-marker" ]; then
                 echo 'TVPERSIST saved marker found'
             else
@@ -91,6 +103,10 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         dumpsys activity activities | grep -m 2 -E 'topResumedActivity|mResumedActivity'
         echo "TVTEST_END"
     } > /dev/ttyS0 2>&1
+    if [ "$persist_test" = 1 ]; then
+        sync
+        setprop sys.powerctl shutdown
+    fi
 fi
 
 if [ "$(getprop ro.boot.tvtest)" != 1 ]; then
