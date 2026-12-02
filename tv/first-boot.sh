@@ -39,10 +39,6 @@ install_optional_apps() {
     fi
 }
 
-if [ "$(getprop ro.boot.tvtest)" != 1 ]; then
-    install_optional_apps
-fi
-
 # The setup wizard owns HOME until Android setup is complete.
 if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
     settings --user "$user" put secure user_setup_complete 1
@@ -80,3 +76,6 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
     } > /dev/ttyS0 2>&1
 fi
 
+if [ "$(getprop ro.boot.tvtest)" != 1 ]; then
+    install_optional_apps
+fi
