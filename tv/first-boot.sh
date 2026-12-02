@@ -11,20 +11,21 @@ done
 case "$user" in ''|*[!0-9]*) exit 1;; esac
 state=/data/local/tv-setup/$user
 mkdir -p "$state" || exit 1
-for file in /system/etc/tv-apks/*.apk; do
+install_apk() {
+    file=$1
     name=${file##*/}
-    [ -e "$state/$name" ] && continue
-    result=$(cat "$file" | cmd package install -r --user "$user" -S "$(stat -c %s "$file")" 2>&1)
+    [ -e "$state/$name" ] && return 0
+    result=$(cmd package install -r --user "$user" -S "$(stat -c %s "$file")" < "$file" 2>&1)
     log -t TvSetup "$name $result"
     [ "$result" = Success ] && touch "$state/$name"
-done
+}
+
+install_apk /system/etc/tv-apks/arc.apk
 if [ ! -f "$state/display" ]; then
-    pm grant --user "$user" com.farmerbb.secondscreen.free android.permission.WRITE_SECURE_SETTINGS
-    wm size 1920x1080 && touch "$state/display"
     settings put global enable_freeform_support 0
     settings put global force_desktop_mode_on_external_displays 0
     # 1 = WINDOWING_MODE_FULLSCREEN
-    wm set-display-windowing-mode -d 0 1
+    wm set-display-windowing-mode -d 0 1 && wm size 1920x1080 && touch "$state/display"
 fi
 if [ ! -f "$state/home" ]; then
     home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p com.omeda.arc | tail -1)
@@ -42,7 +43,8 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         cat /proc/version
         wm size
         wm get-display-windowing-mode
-        cmd package list packages -3 --user "$user"
+        cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
+        logcat -d -s TvSetup | tail -15
         am start --user "$user" -a android.settings.SETTINGS
         sleep 3
         input keyevent KEYCODE_HOME
@@ -50,4 +52,14 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         dumpsys activity activities | grep -m 2 -E 'topResumedActivity|mResumedActivity'
         echo "TVTEST_END"
     } > /dev/ttyS0 2>&1
+fi
+
+for file in /system/etc/tv-apks/*.apk; do
+    [ "$file" = /system/etc/tv-apks/arc.apk ] && continue
+    install_apk "$file"
+done
+
+if [ -f "$state/com.farmerbb.secondscreen.free.apk" ] && [ ! -f "$state/secondscreen" ]; then
+    pm grant --user "$user" com.farmerbb.secondscreen.free android.permission.WRITE_SECURE_SETTINGS &&
+        touch "$state/secondscreen"
 fi
