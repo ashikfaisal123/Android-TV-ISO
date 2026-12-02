@@ -32,6 +32,11 @@ jobs:
           if [ "$(df --output=avail -BG . | tail -1 | tr -dc 0-9)" -lt 24 ]; then sudo rm -rf /usr/share/dotnet /opt/ghc; fi
           sudo apt-get update -qq
           sudo apt-get install -y xorriso e2fsprogs attr qemu-system-x86 ovmf tesseract-ocr qemu-system-gui xvfb xauth gdisk dosfstools mtools
+      - name: Allow the runner to use KVM when present
+        run: |
+          if [[ -c /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
       - name: Build single hybrid test ISO
         run: bash tv/build.sh
       - name: Check boot catalog and firmware launches

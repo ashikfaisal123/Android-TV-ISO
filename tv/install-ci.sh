@@ -17,13 +17,18 @@ trap - EXIT
 cp /usr/share/OVMF/OVMF_VARS_4M.fd work/install-vars.fd
 xorriso -osirrox on -indev "$image" -extract /lineage/kernel work/install-kernel -extract /lineage/initrd.img work/install-initrd
 accel=(-accel tcg -cpu max)
-if [[ -w /dev/kvm ]]; then accel=(-accel kvm -cpu host); fi
+cores=1
+if [[ -w /dev/kvm ]]; then
+    accel=(-accel kvm -cpu host)
+    cores=4
+fi
+printf 'Guest accelerator: %s, vCPUs: %s\n' "${accel[1]}" "$cores"
 run_guest() {
     local phase=$1 marker=$2
     shift 2
     local serial="evidence/${phase}-serial.txt"
     rm -f work/install-guest.pid
-    LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp 4 -m 6G -machine q35,vmport=off \
+    LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
         -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
         -device qemu-xhci -device usb-kbd -device usb-mouse -nic none \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
@@ -34,7 +39,7 @@ run_guest() {
     trap 'if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     for _ in {1..180}; do
         if grep -Fq "$marker" "$serial" 2>/dev/null; then success=0; break; fi
-        if grep -Eq 'TVINSTALL_FAILED|Shell>' "$serial" 2>/dev/null; then break; fi
+        if grep -Eq 'TVINSTALL_FAILED|Shell>|Kernel panic - not syncing' "$serial" 2>/dev/null; then break; fi
         kill -0 "$wrapper" 2>/dev/null || break
         sleep 5
     done
