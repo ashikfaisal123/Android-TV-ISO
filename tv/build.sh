@@ -8,6 +8,7 @@ echo '0c86cb65f63a266043e9f3907fb7d01d792aadd8856c6b8d0871a326168252cb  base.iso
 xorriso -osirrox on -indev base.iso -extract /lineage/system.img system.img
 mountdir=$(mktemp -d)
 trap 'if mountpoint -q "$mountdir"; then sudo umount "$mountdir"; fi; rmdir "$mountdir"' EXIT
+chmod u+w system.img
 truncate -s +1600M system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
 sudo resize2fs system.img
