@@ -29,6 +29,18 @@ while [ "$user" = 0 ] && [ "$(getprop ro.fw.mu.headless_system_user)" = true ]; 
     [ "$tries" -lt 300 ] || exit 1
 done
 case "$user" in ''|*[!0-9]*) exit 1;; esac
+if [ "$persist_test" = 1 ]; then
+    tries=0
+    until [ "$(am get-started-user-state "$user")" = RUNNING_UNLOCKED ]; do
+        sleep 3
+        tries=$((tries + 1))
+        if [ "$tries" -ge 100 ]; then
+            echo "TVINSTALL_FAILED: user $user did not unlock" > /dev/ttyS0
+            exit 1
+        fi
+    done
+    echo "TVPERSIST user $user unlocked" > /dev/ttyS0
+fi
 state=/data/local/tv-setup/$user
 mkdir -p "$state" || exit 1
 install_apk() {
@@ -60,7 +72,8 @@ install_optional_apps() {
 }
 
 # The setup wizard owns HOME until Android setup is complete.
-if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
+if [ "$(getprop ro.boot.tvtest)" = 1 ] &&
+        [ "$(settings --user "$user" get secure user_setup_complete)" != 1 ]; then
     settings --user "$user" put secure user_setup_complete 1
     settings put global device_provisioned 1
     cmd package disable-user --user "$user" org.lineageos.setupwizard
@@ -96,11 +109,15 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         wm get-display-windowing-mode
         cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
         logcat -d -s TvSetup | tail -15
-        am start --user "$user" -a android.settings.SETTINGS
-        sleep 3
+        am start -W --user "$user" -a android.settings.SETTINGS
         input keyevent KEYCODE_HOME
-        sleep 8
-        dumpsys activity activities | grep -m 2 -E 'topResumedActivity|mResumedActivity'
+        resumed=
+        for _ in $(seq 1 40); do
+            resumed=$(dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity')
+            case "$resumed" in *com.omeda.arc/*) break;; esac
+            sleep 3
+        done
+        printf '%s\n' "$resumed"
         echo "TVTEST_END"
     } > /dev/ttyS0 2>&1
     if [ "$persist_test" = 1 ]; then
