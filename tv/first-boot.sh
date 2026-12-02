@@ -27,6 +27,32 @@ if [ ! -f "$state/display" ]; then
     # 1 = WINDOWING_MODE_FULLSCREEN
     wm set-display-windowing-mode -d 0 1 && wm size 1920x1080 && touch "$state/display"
 fi
+install_optional_apps() {
+    for file in /system/etc/tv-apks/*.apk; do
+        [ "$file" = /system/etc/tv-apks/arc.apk ] && continue
+        install_apk "$file"
+    done
+
+    if [ -f "$state/com.farmerbb.secondscreen.free.apk" ] && [ ! -f "$state/secondscreen" ]; then
+        pm grant --user "$user" com.farmerbb.secondscreen.free android.permission.WRITE_SECURE_SETTINGS &&
+            touch "$state/secondscreen"
+    fi
+}
+
+if [ "$(getprop ro.boot.tvtest)" != 1 ]; then
+    install_optional_apps
+fi
+
+# The setup wizard owns HOME until Android setup is complete.
+if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
+    settings --user "$user" put secure user_setup_complete 1
+    settings put global device_provisioned 1
+    cmd package disable-user --user "$user" org.lineageos.setupwizard
+fi
+until [ "$(settings --user "$user" get secure user_setup_complete)" = 1 ]; do
+    sleep 5
+done
+
 if [ ! -f "$state/home" ]; then
     home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p com.omeda.arc | tail -1)
     case "$home" in com.omeda.arc/*)
@@ -48,18 +74,9 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         am start --user "$user" -a android.settings.SETTINGS
         sleep 3
         input keyevent KEYCODE_HOME
-        sleep 5
+        sleep 8
         dumpsys activity activities | grep -m 2 -E 'topResumedActivity|mResumedActivity'
         echo "TVTEST_END"
     } > /dev/ttyS0 2>&1
 fi
 
-for file in /system/etc/tv-apks/*.apk; do
-    [ "$file" = /system/etc/tv-apks/arc.apk ] && continue
-    install_apk "$file"
-done
-
-if [ -f "$state/com.farmerbb.secondscreen.free.apk" ] && [ ! -f "$state/secondscreen" ]; then
-    pm grant --user "$user" com.farmerbb.secondscreen.free android.permission.WRITE_SECURE_SETTINGS &&
-        touch "$state/secondscreen"
-fi
