@@ -58,7 +58,8 @@ install_apk() {
     [ "$result" = Success ] && touch "$state/$name"
 }
 
-install_apk /system/etc/tv-apks/arc.apk
+install_apk /system/etc/tv-apks/monet.apk
+install_apk /system/etc/tv-apks/minimalist-icons.apk
 if [ ! -f "$state/display" ]; then
     settings put global enable_freeform_support 0
     settings put global force_desktop_mode_on_external_displays 0
@@ -67,7 +68,7 @@ if [ ! -f "$state/display" ]; then
 fi
 install_optional_apps() {
     for file in /system/etc/tv-apks/*.apk; do
-        [ "$file" = /system/etc/tv-apks/arc.apk ] && continue
+        [ "$file" = /system/etc/tv-apks/monet.apk ] && continue
         install_apk "$file"
     done
 
@@ -88,12 +89,12 @@ until [ "$(settings --user "$user" get secure user_setup_complete)" = 1 ]; do
     sleep 5
 done
 
-if [ ! -f "$state/home" ]; then
-    home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p com.omeda.arc | tail -1)
-    case "$home" in com.omeda.arc/*)
+if [ ! -f "$state/home-monet" ]; then
+    home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p com.klevico.monet | tail -1)
+    case "$home" in com.klevico.monet/*)
         cmd package set-home-activity --user "$user" "$home" &&
         am start --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME &&
-        touch "$state/home";;
+        touch "$state/home-monet";;
     esac
 fi
 
@@ -110,6 +111,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             sync
         fi
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
+        pm path --user "$user" com.hqnscl.minimalist.app
         cat /proc/version
         wm size
         wm get-display-windowing-mode
@@ -120,7 +122,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         resumed=
         for _ in $(seq 1 40); do
             resumed=$(dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity')
-            case "$resumed" in *com.omeda.arc/*) break;; esac
+            case "$resumed" in *com.klevico.monet/*) break;; esac
             sleep 3
         done
         printf '%s\n' "$resumed"

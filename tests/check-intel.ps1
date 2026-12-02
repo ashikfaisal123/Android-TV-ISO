@@ -31,7 +31,7 @@ Start-Sleep -Seconds 2
 Read-Guest 'input keyevent KEYCODE_HOME' | Out-Null
 Start-Sleep -Seconds 3
 $report['resumed'] = Read-Guest 'dumpsys activity activities | grep -m 1 topResumedActivity'
-$report['syntheticHomePassed'] = $report.resumed -match 'com\.omeda\.arc/'
+$report['syntheticHomePassed'] = $report.resumed -match 'com\.klevico\.monet/'
 if ($PreviousReport) {
     $previous = Get-Content -LiteralPath $PreviousReport -Raw | ConvertFrom-Json
     $report['sameBuild'] = ($previous.build -eq $report.build)

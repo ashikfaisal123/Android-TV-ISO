@@ -33,7 +33,8 @@ while IFS=$'\t' read -r name url digest; do
     sudo install -m 0644 "$file" "$target/$name.apk"
     echo "$name staged ($abi)" | tee -a ../evidence/apps.txt
 done < ../tv/apps.tsv
-test -s "$target/arc.apk"
+test -s "$target/monet.apk"
+test -s "$target/minimalist-icons.apk"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
 printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null

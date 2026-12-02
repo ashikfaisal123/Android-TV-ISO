@@ -19,4 +19,4 @@ if [[ -f evidence/android-serial.txt ]]; then
 fi
 grep -q 'TVTEST boot_completed=1' evidence/android-result.txt
 grep -Eq 'Override size: 1920x1080|Physical size: 1920x1080' evidence/android-result.txt
-grep -E 'ResumedActivity.*com.omeda.arc' evidence/android-result.txt
+grep -E 'ResumedActivity.*com.klevico.monet' evidence/android-result.txt

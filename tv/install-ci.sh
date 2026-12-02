@@ -89,8 +89,9 @@ sync
 # No CD-ROM, direct kernel, or initrd appears in these two invocations.
 run_guest installed-boot TVTEST_END
 grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
-grep -E 'topResumedActivity.*com.omeda.arc' evidence/installed-boot-serial.txt
+grep -E 'topResumedActivity.*com.klevico.monet' evidence/installed-boot-serial.txt
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
 grep -E 'Override size: 1920x1080' evidence/installed-reboot-serial.txt
-grep -E 'topResumedActivity.*com.omeda.arc' evidence/installed-reboot-serial.txt
+grep -E 'topResumedActivity.*com.klevico.monet' evidence/installed-reboot-serial.txt
+grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
