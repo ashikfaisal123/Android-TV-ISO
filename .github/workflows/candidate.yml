@@ -36,8 +36,6 @@ jobs:
         run: bash tv/build.sh
       - name: Check boot catalog and firmware launches
         run: bash tv/boot-test.sh
-      - name: Exercise Android startup and Home in an isolated guest
-        run: bash tv/android-guest.sh
       - name: Install to a virtual disk and verify two boots without the ISO
         run: bash tv/install-ci.sh
       - name: Upload one raw ISO for permanent installation

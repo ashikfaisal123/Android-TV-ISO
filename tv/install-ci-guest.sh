@@ -2,7 +2,7 @@
 # The only write target is the disposable TVCI partition created by install-ci.sh.
 [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] || exit 1
 grep -qw pc.live=1 /proc/cmdline || exit 1
-[ -b /dev/block/vda2 ] || exit 1
+[ -b /dev/block/sda2 ] || exit 1
 setprop ctl.start pc_installd
 tries=0
 until [ -S /dev/socket/pc_installd ]; do
@@ -20,8 +20,8 @@ printf '%s\n' "$info"
 printf '%s\n' "$info" | grep -Eq '^INFO .*uefi=1 .*live=1 ' || exit 1
 parts=$(request LIST 2)
 printf '%s\n' "$parts"
-printf '%s\n' "$parts" | grep -Eq '^PART name=vda2 .*fs=ext4 label=TVCI .*usable=1 ' || exit 1
-args='part=vda2 folder=AndroidTV system=image data=folder data_size=0'
+printf '%s\n' "$parts" | grep -Eq '^PART name=sda2 .*fs=ext4 label=TVCI .*usable=1 ' || exit 1
+args='part=sda2 folder=AndroidTV system=image data=folder data_size=0'
 plan=$(request "CHECK $args" 2)
 printf '%s\n' "$plan"
 printf '%s\n' "$plan" | grep -Eq '^PLAN mode=install .*boot=uefi ' || exit 1

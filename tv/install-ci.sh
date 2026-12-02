@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 image=Android-TV-Intel-Installer.iso
-raw=work/ci-disk.raw
-disk=work/ci-disk.qcow2
-truncate -s 24G "$raw"
-sgdisk -o -n 1:2048:+512M -t 1:ef00 -n 2:0:0 -t 2:8300 "$raw"
-read -r esp_start esp_end < <(sgdisk -i 1 "$raw" | awk '/First sector/{f=$3} /Last sector/{l=$3} END{print f, l}')
-read -r os_start os_end < <(sgdisk -i 2 "$raw" | awk '/First sector/{f=$3} /Last sector/{l=$3} END{print f, l}')
-mkfs.fat -F32 --offset="$esp_start" "$raw" $(((esp_end - esp_start + 1) / 2))
-mke2fs -q -t ext4 -L TVCI -E "offset=$((os_start * 512))" "$raw" $(((os_end - os_start + 1) / 2))K
-qemu-img convert -O qcow2 "$raw" "$disk"
-rm "$raw"
+disk=work/ci-disk.raw
+truncate -s 24G "$disk"
+sgdisk -o -n 1:2048:+512M -t 1:ef00 -n 2:0:0 -t 2:8300 "$disk"
+read -r esp_start < <(sgdisk -i 1 "$disk" | awk '/First sector/{print $3}')
+loop=$(sudo losetup --find --show --partscan "$disk")
+trap 'sudo losetup -d "$loop"' EXIT
+sudo udevadm settle
+sudo mkfs.fat -F32 -n TVCI_EFI "${loop}p1"
+sudo fsck.fat -vn "${loop}p1"
+sudo mke2fs -q -t ext4 -L TVCI "${loop}p2"
+sudo losetup -d "$loop"
+trap - EXIT
 
 cp /usr/share/OVMF/OVMF_VARS_4M.fd work/install-vars.fd
 xorriso -osirrox on -indev "$image" -extract /lineage/kernel work/install-kernel -extract /lineage/initrd.img work/install-initrd
@@ -26,13 +28,13 @@ run_guest() {
         -device qemu-xhci -device usb-kbd -device usb-mouse -nic none \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file=work/install-vars.fd \
-        -drive if=none,id=target,format=qcow2,file="$disk" -device virtio-blk-pci,drive=target,bootindex=1 \
+        -drive if=none,id=target,format=raw,file="$disk" -device ide-hd,drive=target,bus=ide.1 \
         -serial file:"$serial" -pidfile work/install-guest.pid "$@" > "evidence/${phase}-qemu.txt" 2>&1 &
     local wrapper=$! success=1
     trap 'if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     for _ in {1..180}; do
         if grep -Fq "$marker" "$serial" 2>/dev/null; then success=0; break; fi
-        if grep -Fq 'TVINSTALL_FAILED' "$serial" 2>/dev/null; then break; fi
+        if grep -Eq 'TVINSTALL_FAILED|Shell>' "$serial" 2>/dev/null; then break; fi
         kill -0 "$wrapper" 2>/dev/null || break
         sleep 5
     done
@@ -51,15 +53,15 @@ run_guest install TVINSTALL_OK \
 
 # Keep the installer-generated EFI bootloader, disk ID and kernel paths. Add only
 # serial diagnostics to the generated menu in this disposable VM's EFI partition.
-qemu-img convert -O raw "$disk" "$raw"
-esp="work/ci-disk.raw@@$((esp_start * 512))"
+grep -E '^(INFO|PLAN|PROGRESS step=finish|TVINSTALL_OK)' evidence/install-serial.txt
+esp="$disk@@$((esp_start * 512))"
+mdir -i "$esp" ::/EFI/BOOT/
+mdir -i "$esp" ::/EFI/LineageOS/
 mcopy -i "$esp" ::/EFI/LineageOS/grub.cfg work/installed-grub.cfg
 grep -E 'linux[[:space:]].*pc.src=AndroidTV .*pc.id=' work/installed-grub.cfg
 sed -E '/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/$/ androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200/' work/installed-grub.cfg > work/test-grub.cfg
 mcopy -o -i "$esp" work/test-grub.cfg ::/EFI/LineageOS/grub.cfg
-rm "$disk"
-qemu-img convert -O qcow2 "$raw" "$disk"
-rm "$raw"
+sync
 
 # No CD-ROM, direct kernel, or initrd appears in these two invocations.
 run_guest installed-boot TVTEST_END
