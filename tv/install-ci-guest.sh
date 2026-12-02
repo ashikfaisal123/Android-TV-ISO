@@ -15,7 +15,15 @@ request() {
     printf '%s\n' "$1" | nc -U -W "$2" /dev/socket/pc_installd
 }
 
-info=$(request INFO 2)
+tries=0
+until info=$(request INFO 2 2>/dev/null) && printf '%s\n' "$info" | grep -q '^INFO '; do
+    sleep 1
+    tries=$((tries + 1))
+    if [ "$tries" -ge 30 ]; then
+        echo "Installer service did not answer INFO (state: $(getprop init.svc.pc_installd))"
+        exit 1
+    fi
+done
 printf '%s\n' "$info"
 printf '%s\n' "$info" | grep -Eq '^INFO .*uefi=1 .*live=1 ' || exit 1
 parts=$(request LIST 2)
