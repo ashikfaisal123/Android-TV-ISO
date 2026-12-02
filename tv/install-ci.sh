@@ -17,16 +17,19 @@ trap - EXIT
 cp /usr/share/OVMF/OVMF_VARS_4M.fd work/install-vars.fd
 xorriso -osirrox on -indev "$image" -extract /lineage/kernel work/install-kernel -extract /lineage/initrd.img work/install-initrd
 accel=(-accel tcg -cpu max)
-cores=1
 if [[ -w /dev/kvm ]]; then
     accel=(-accel kvm -cpu host)
-    cores=4
 fi
-printf 'Guest accelerator: %s, vCPUs: %s\n' "${accel[1]}" "$cores"
 run_guest() {
     local phase=$1 marker=$2
     shift 2
-    local serial="evidence/${phase}-serial.txt"
+    local serial="evidence/${phase}-serial.txt" cores=4
+    # First boot includes ART compilation and needs parallelism in TCG.
+    # Restrict only the disk reboot that reproduced the scheduler panic.
+    if [[ "${accel[1]}" == tcg && "$phase" == installed-reboot ]]; then
+        cores=1
+    fi
+    printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
     rm -f work/install-guest.pid
     LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
         -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
@@ -37,7 +40,9 @@ run_guest() {
         -serial file:"$serial" -pidfile work/install-guest.pid "$@" > "evidence/${phase}-qemu.txt" 2>&1 &
     local wrapper=$! success=1 clean_exit=0
     trap 'if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
-    for _ in {1..180}; do
+    local max_checks=180
+    if [[ "$cores" == 1 ]]; then max_checks=250; fi
+    for ((check=0; check<max_checks; check++)); do
         if grep -Fq "$marker" "$serial" 2>/dev/null; then success=0; break; fi
         if grep -Eq 'TVINSTALL_FAILED|Shell>|Kernel panic - not syncing' "$serial" 2>/dev/null; then break; fi
         kill -0 "$wrapper" 2>/dev/null || break
