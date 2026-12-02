@@ -30,12 +30,18 @@ while [ "$user" = 0 ] && [ "$(getprop ro.fw.mu.headless_system_user)" = true ]; 
 done
 case "$user" in ''|*[!0-9]*) exit 1;; esac
 if [ "$persist_test" = 1 ]; then
+    check_state=$(am get-started-user-state "$user")
+    echo "TVPERSIST user $user state: $check_state" > /dev/ttyS0
+    if [ "$check_state" != RUNNING_UNLOCKED ]; then
+        # This disposable test profile has no screen-lock credential.
+        am unlock-user "$user" > /dev/ttyS0 2>&1
+    fi
     tries=0
     until [ "$(am get-started-user-state "$user")" = RUNNING_UNLOCKED ]; do
         sleep 3
         tries=$((tries + 1))
         if [ "$tries" -ge 100 ]; then
-            echo "TVINSTALL_FAILED: user $user did not unlock" > /dev/ttyS0
+            echo "TVINSTALL_FAILED: user $user state $(am get-started-user-state "$user")" > /dev/ttyS0
             exit 1
         fi
     done
