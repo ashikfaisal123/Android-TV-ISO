@@ -124,9 +124,6 @@ until [ "$(settings --user "$user" get secure user_setup_complete)" = 1 ]; do
     sleep 5
 done
 
-# The upstream PC wizard sets user_setup_complete. Leanback also checks the
-# active TV user's completion flag before dispatching the Home key.
-settings --user "$user" put secure tv_user_setup_complete 1
 [ -f "$state/dark-glass" ] || apply_theme
 
 if [ ! -f "$state/home-monet" ]; then
@@ -162,9 +159,13 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         settings --user "$user" put system screen_off_timeout 1800000
         input keyevent KEYCODE_WAKEUP
         wm dismiss-keyguard
-        pm has-feature android.software.leanback
         am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvSettings
         dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvSettings'
+        # am start -W may return before a cold task has window input focus.
+        for _ in $(seq 1 30); do
+            dumpsys window | grep 'mCurrentFocus=.*ssdsetup.*TvSettings' && break
+            sleep 1
+        done
         input keyevent KEYCODE_HOME
         resumed=
         for _ in $(seq 1 40); do
