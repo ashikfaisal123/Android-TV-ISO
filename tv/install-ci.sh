@@ -17,7 +17,7 @@ run_guest() {
     # First boot includes ART compilation and needs parallelism in TCG.
     # Restrict only the disk reboot that reproduced the scheduler panic.
     if [[ "${accel[1]}" == tcg && "$phase" == installed-reboot ]]; then
-        cores=1
+        cores=2
     fi
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
     rm -f work/install-guest.pid
@@ -32,7 +32,7 @@ run_guest() {
     trap 'if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     local max_checks=180
     if [[ "$phase" == install ]]; then max_checks=300; fi
-    if [[ "$cores" == 1 ]]; then max_checks=250; fi
+    if [[ "$phase" == installed-reboot ]]; then max_checks=250; fi
     for ((check=0; check<max_checks; check++)); do
         if [[ "$phase" == install ]]; then
             if [[ "$sent_choose" == 0 ]] && grep -Fq 'TVINSTALL_UI choose:' "$serial" 2>/dev/null; then

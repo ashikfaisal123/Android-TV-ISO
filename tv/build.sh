@@ -45,7 +45,17 @@ python3 ../tv/monet-theme.py > monet-theme.pb
 sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
-printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null
+sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null <<'INIT'
+service tv_setup /system/bin/sh /system/etc/tv-apks/first-boot.sh
+    disabled
+    oneshot
+    user root
+    group root
+    seclabel u:r:shell:s0
+
+on property:sys.boot_completed=1
+    start tv_setup
+INIT
 test -s "$mountdir/system/etc/init/tv-setup.rc"
 (
     cd "$mountdir"

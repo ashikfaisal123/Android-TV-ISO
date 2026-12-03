@@ -11,6 +11,8 @@ if [ "$(getprop ro.boot.tvpersisttest)" = 1 ] &&
         [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
         ! grep -qw pc.live=1 /proc/cmdline; then
     persist_test=1
+    # Software-emulated boots can legitimately take longer than a physical boot.
+    settings put global system_server_watchdog_timeout_ms 360000
     echo "TVPERSIST entering Android check" > /dev/ttyS0
 fi
 installer=0
@@ -166,7 +168,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             dumpsys window | grep 'mCurrentFocus=.*ssdsetup.*TvSettings' && break
             sleep 1
         done
-        input keyevent KEYCODE_HOME
+        input -d 0 keyevent KEYCODE_HOME
         resumed=
         for _ in $(seq 1 40); do
             resumed=$(dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity')
