@@ -80,7 +80,7 @@ run_guest() {
 # Press Enter on the target and confirmation screens of the disposable VM.
 send_enter() {
     python3 - "$1" <<'PYKEY'
-import json, pathlib, socket, sys, time
+import json, socket, sys, time
 with socket.socket(socket.AF_UNIX) as monitor:
     monitor.settimeout(30)
     monitor.connect("work/ci-ui.sock")
@@ -95,8 +95,6 @@ with socket.socket(socket.AF_UNIX) as monitor:
                     return
         assert "QMP" in json.loads(stream.readline())
         execute("qmp_capabilities")
-        img = pathlib.Path("evidence", "install-" + sys.argv[1] + ".ppm").resolve()
-        execute("screendump", filename=str(img))
         print("Sending Enter to", sys.argv[1], flush=True)
         execute("send-key", keys=[{"type": "qcode", "data": "ret"}], **{"hold-time": 120})
         time.sleep(0.5)
