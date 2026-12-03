@@ -7,7 +7,7 @@ sdk=${ANDROID_HOME:?Android SDK required}
 api="$sdk/platforms/android-35/android.jar"
 bt=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
 mkdir -p "$out/classes"
-javac -source 8 -target 8 -bootclasspath "$api" -d "$out/classes" "$src"/*.java
+javac --release 8 -classpath "$api" -d "$out/classes" "$src"/*.java
 "$bt/d8" --min-api 26 --lib "$api" --output "$out" "$out"/classes/org/androidtv/ssdsetup/*.class
 "$bt/aapt" package -f -M "$src/AndroidManifest.xml" -I "$api" -F "$out/ui.apk"
 (cd "$out" && zip -q ui.apk classes.dex)
