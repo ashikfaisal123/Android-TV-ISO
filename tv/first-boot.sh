@@ -200,6 +200,10 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         if grep -aq 'TOP_BAR,WIDGETS,FAVORITES,ALL_APPS,TILES' "$prefs"; then
             echo "TVTEST Monet glass preferences present"
         fi
+        if grep -aq 'wallpaper_rotation_shuffled_sources' "$prefs" &&
+                grep -aq 'file:///system/etc/tv-apks/wallpapers/dusk-02.jpg' "$prefs"; then
+            echo "TVTEST Monet wallpaper library and shuffle preferences present"
+        fi
         if grep -aq 'dev.projectivy.blueprint.app' "$prefs"; then
             echo "TVTEST Monet Projectivy selection present"
         fi

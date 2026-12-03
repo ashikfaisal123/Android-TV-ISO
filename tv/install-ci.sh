@@ -130,6 +130,7 @@ grep -E 'Projectivy matches=[1-9][0-9]*' evidence/installed-reboot-serial.txt
 grep -E 'topResumedActivity.*com.klevico.monet' evidence/installed-reboot-serial.txt
 grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Monet wallpaper library and shuffle preferences present' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Monet Projectivy selection present' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Monet glass preferences present' evidence/installed-reboot-serial.txt
 grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-reboot-serial.txt

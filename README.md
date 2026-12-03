@@ -6,6 +6,8 @@ Intel x86_64 installer and live USB based on the 2026-12-01 microG edition of Ca
 
 Monet is the default Home with the dark glass theme. Open **TV library** for remote-navigable app shelves. Hold OK on a tile, or press Menu, to add or remove a favorite. Open **TV settings → Choose Home launcher** to use the library as Home or return to Monet.
 
+On a new profile, Monet shuffles four offline wallpapers hourly. Open the wallpaper settings in Monet to add pictures or folders, exclude pictures, change the interval, or pause rotation. For a personal collection, select a folder in Android’s file picker and keep your images there. The starter images come from [Wallz](https://github.com/fr0st-xyz/wallz) and [Dusk Linux](https://github.com/dusklinux/images). Existing Monet profiles retain their wallpaper settings.
+
 The boot menu offers **Try Android TV 17 from USB** and **Install Android TV to internal SSD**. The installer shows a disk review, reports the installer service’s progress, and offers shutdown before the first SSD boot. This builds on the Android 17 Intel PC image and takes design cues from [LineageOS TV x86](https://github.com/LineageOS-TV-x86) and its [Ānanda Āropa graphical installer](https://github.com/LineageOS-TV-x86/bootable_aaropa).
 
 ## Install to the mini PC’s internal drive

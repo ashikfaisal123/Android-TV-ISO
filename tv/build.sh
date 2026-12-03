@@ -42,6 +42,13 @@ sudo install -m 0644 ../tv/easy-install/storage.sh "$target/storage.sh"
 test -s "$target/monet.apk"
 test -s "$target/minimalist-icons.apk"
 test -s "$target/projectivy-icons.apk"
+sudo install -d -m 0755 "$target/wallpapers"
+while IFS=$'\t' read -r name url digest; do
+    curl -fsSL --retry 3 --max-time 120 "$url" -o wallpaper.tmp
+    echo "$digest  wallpaper.tmp" | sha256sum -c -
+    sudo install -m 0644 wallpaper.tmp "$target/wallpapers/$name"
+    echo "$digest  $name" >> ../evidence/wallpapers.sha256
+done < ../tv/wallpapers.tsv
 python3 ../tv/monet-theme.py > monet-theme.pb
 sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
