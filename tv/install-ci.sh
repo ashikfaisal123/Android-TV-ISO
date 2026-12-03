@@ -129,3 +129,5 @@ grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep 
 grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Monet glass preferences present' evidence/installed-reboot-serial.txt
 grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
+grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-reboot-serial.txt

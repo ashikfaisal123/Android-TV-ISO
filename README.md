@@ -2,6 +2,12 @@
 
 Intel x86_64 installer and live USB based on the 2026-12-01 microG edition of CapivaOS (LineageOS 24). The Actions build creates one raw ISO. The firmware test checks for recognizable boot text in both BIOS and UEFI. It does not certify Android startup or TV hardware.
 
+## Android 17 TV experience
+
+Monet is the default Home with the dark glass theme. Open **TV library** for remote-navigable app shelves. Hold OK on a tile, or press Menu, to add or remove a favorite. Open **TV settings → Choose Home launcher** to use the library as Home or return to Monet.
+
+The boot menu offers **Try Android TV 17 from USB** and **Install Android TV to internal SSD**. The installer shows a disk review, reports the installer service’s progress, and offers shutdown before the first SSD boot. This builds on the Android 17 Intel PC image and takes design cues from [LineageOS TV x86](https://github.com/LineageOS-TV-x86) and its [Ānanda Āropa graphical installer](https://github.com/LineageOS-TV-x86/bootable_aaropa).
+
 ## Install to the mini PC’s internal drive
 
 1. Download **Android-TV-Intel-Installer.iso** from the successful GitHub Actions run. Compare its SHA-256 with the run's `sha256.txt`. Flash a separate USB stick using Rufus ISO Image mode and NTFS.

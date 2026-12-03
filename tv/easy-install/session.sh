@@ -126,11 +126,36 @@ parent=$(basename "$(dirname "$(readlink -f "/sys/class/block/$name")")")
 [ -n "$esp" ] && [ -e "/sys/class/block/$parent/$esp" ] || { message 'The installer cannot use the EFI partition on the selected SSD.'; exit 1; }
 trace "$plan"
 reply=/data/local/tmp/tv-install-result
-request "INSTALL $args" 180 > "$reply"
+request "INSTALL $args" 180 > "$reply" &
+writer=$!
+last_line=
+while kill -0 "$writer" 2>/dev/null; do
+    line=$(grep '^PROGRESS ' "$reply" | tail -1)
+    percent=$(value "$line" percent)
+    case "$(value "$line" step)" in
+        prepare) phase='Preparing destination';;
+        kernel) phase='Copying kernel';;
+        system) phase='Copying Android system';;
+        data) phase='Preparing user storage';;
+        boot) phase='Installing UEFI boot files';;
+        finish) phase='Finishing installation';;
+        *) phase=;;
+    esac
+    case "$percent" in ''|*[!0-9]*) ;; *)
+        if [ -n "$phase" ] && [ "$line" != "$last_line" ]; then
+            am start --windowingMode 1 --user "$user" -n "$component" --ei percent "$percent" --es phase "$phase" >/dev/null
+            last_line=$line
+        fi;;
+    esac
+    sleep 2
+done
+wait "$writer"
 if grep -qx OK "$reply"; then
     sync
-    message 'Installation complete. Shut down the mini PC, unplug the USB, then start Android TV from the SSD.'
+    am start -W --windowingMode 1 --user "$user" -n "$component" --ez complete true >/dev/null
     trace TVINSTALL_OK
+    until content call --user "$user" --uri content://org.androidtv.ssdsetup.choice --method state | grep -q "state=poweroff:"; do sleep 2; done
+    setprop sys.powerctl shutdown
 else
     error=$(grep '^ERR' "$reply" | tail -1)
     message "Installation failed on $name. ${error:-The installer service stopped responding.}"

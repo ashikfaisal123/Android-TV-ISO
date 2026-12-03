@@ -80,6 +80,30 @@ public class Setup extends Activity {
         return button;
     }
     private void render(Intent intent) {
+        if (intent.hasExtra("percent")) {
+            title("Installing Android TV 17");
+            int percent = Math.max(0, Math.min(100, intent.getIntExtra("percent", 0)));
+            ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(100);
+            bar.setProgress(percent);
+            page.addView(bar);
+            TextView status = new TextView(this);
+            status.setTextSize(20);
+            status.setText(percent + "%  •  " + intent.getStringExtra("phase"));
+            page.addView(status);
+            step = "progress";
+            return;
+        }
+        if (intent.getBooleanExtra("complete", false)) {
+            title("Android TV is installed");
+            TextView text = new TextView(this);
+            text.setTextSize(20);
+            text.setText("Shut down, unplug the USB and start the mini PC to boot from its internal SSD.");
+            page.addView(text);
+            step = "complete";
+            button("Shut down", v -> { step = "poweroff"; v.setEnabled(false); }).requestFocus();
+            return;
+        }
         if (intent.hasExtra("message")) {
             step = "status";
             title(intent.getStringExtra("message"));
@@ -108,11 +132,11 @@ public class Setup extends Activity {
     private void confirm(String partition, String label) {
         boolean erase = partition.startsWith("erase_");
         step = erase ? "eraseconfirm" : "confirm";
-        title(erase ? "Erase this entire SSD?" : "Install Android TV on " + label + "?");
+        title(erase ? "Review installation: erase this SSD?" : "Review installation on " + label);
         TextView detail = new TextView(this);
         detail.setTextSize(20);
         detail.setPadding(0, 0, 0, dp(16));
-        detail.setText(erase ? label + "\nAll files, partitions, and operating systems on this SSD will be deleted." : "Creates the AndroidTV folder and adds a UEFI boot entry. The partition will not be formatted.");
+        detail.setText(erase ? label + "\nAll files and operating systems on this SSD will be deleted. The installer will create a GPT partition table, a 512 MiB EFI partition and an ext4 Android partition." : "Creates the AndroidTV folder and adds a UEFI boot entry. The partition will not be formatted.");
         page.addView(detail);
         if (erase) button("Go back", v -> choose()).requestFocus();
         Button install = button(erase ? "Erase SSD and install Android TV" : "Install Android TV", v -> {

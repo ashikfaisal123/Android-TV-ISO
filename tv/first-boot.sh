@@ -163,6 +163,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         # Let Android actually enter the default TV Home before navigating to
         # settings, matching the user-visible boot -> settings -> Home sequence.
         am start -W --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
+        echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
         pm path --user "$user" com.hqnscl.minimalist.app
         cat /proc/version
         wm size
@@ -174,6 +175,8 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         settings --user "$user" put system screen_off_timeout 1800000
         input keyevent KEYCODE_WAKEUP
         wm dismiss-keyguard
+        am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvLibrary
+        dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvLibrary'
         am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvSettings
         dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvSettings'
         # am start -W may return before a cold task has window input focus.

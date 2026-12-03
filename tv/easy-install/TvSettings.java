@@ -37,6 +37,9 @@ public class TvSettings extends Activity {
         add(page, "Display", Settings.ACTION_DISPLAY_SETTINGS);
         add(page, "Sound", Settings.ACTION_SOUND_SETTINGS);
         add(page, "Bluetooth and accessories", Settings.ACTION_BLUETOOTH_SETTINGS);
+        add(page, "Choose Home launcher", Settings.ACTION_HOME_SETTINGS);
+        add(page, "Accessibility", Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        add(page, "Storage", Settings.ACTION_INTERNAL_STORAGE_SETTINGS);
         add(page, "Apps", Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS);
         add(page, "All Android settings", Settings.ACTION_SETTINGS);
         page.getChildAt(1).requestFocus();
