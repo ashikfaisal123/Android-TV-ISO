@@ -50,7 +50,6 @@ tv_features="$mountdir/system/etc/permissions/android-tv-iso.xml"
 sudo tee "$tv_features" >/dev/null <<'FEATURES'
 <permissions>
     <feature name="android.software.leanback"/>
-    <feature name="android.hardware.type.television"/>
     <unavailable-feature name="android.software.freeform_window_management"/>
 </permissions>
 FEATURES

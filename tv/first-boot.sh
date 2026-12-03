@@ -154,6 +154,11 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         wm get-display-windowing-mode
         cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
         logcat -d -s TvSetup | tail -15
+        # Keep the unattended VM awake during software rendering and first-launch compilation.
+        settings put system screen_off_timeout 1800000
+        settings --user "$user" put system screen_off_timeout 1800000
+        input keyevent KEYCODE_WAKEUP
+        wm dismiss-keyguard
         pm has-feature android.software.leanback
         am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvSettings
         dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvSettings'
@@ -170,6 +175,11 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         if grep -aq 'TOP_BAR,WIDGETS,FAVORITES,ALL_APPS,TILES' "$prefs"; then
             echo "TVTEST Monet glass preferences present"
         fi
+        case "$resumed" in *com.klevico.monet/*) ;; *)
+            logcat -b crash -d -t 180
+            dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
+            dumpsys power | grep -E 'mWakefulness=|Display Power:'
+        esac
         echo "TVTEST_END"
     } > /dev/ttyS0 2>&1
     if [ "$persist_test" = 1 ]; then
