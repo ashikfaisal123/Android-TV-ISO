@@ -6,6 +6,16 @@ if [ "$(getprop ro.boot.tvinstalltest)" = 1 ]; then
     } > /dev/ttyS0 2>&1
     exit
 fi
+# A framework restart can emit boot_completed a second time while the first
+# setup is still in flight. The PID file is on the boot-scoped ramdisk.
+lock=/dev/tv-setup.pid
+if [ -f "$lock" ]; then
+    previous=$(cat "$lock")
+    case "$previous" in *[!0-9]*|'') ;; *)
+        if [ -r "/proc/$previous/cmdline" ] && grep -aq 'tv-apks/first-boot.sh' "/proc/$previous/cmdline"; then exit 0; fi;;
+    esac
+fi
+echo "$$" > "$lock"
 persist_test=0
 if [ "$(getprop ro.boot.tvpersisttest)" = 1 ] &&
         [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
@@ -150,6 +160,9 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             sync
         fi
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
+        # Let Android actually enter the default TV Home before navigating to
+        # settings, matching the user-visible boot -> settings -> Home sequence.
+        am start -W --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
         pm path --user "$user" com.hqnscl.minimalist.app
         cat /proc/version
         wm size

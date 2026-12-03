@@ -18,6 +18,7 @@ run_guest() {
     # Restrict only the disk reboot that reproduced the scheduler panic.
     if [[ "${accel[1]}" == tcg && "$phase" == installed-reboot ]]; then
         cores=2
+        accel=(-accel tcg,thread=single -cpu max)
     fi
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
     rm -f work/install-guest.pid
@@ -29,7 +30,7 @@ run_guest() {
         -drive if=none,id=target,format=raw,file="$disk" -device ide-hd,drive=target,bus=ide.1 \
         -serial file:"$serial" -pidfile work/install-guest.pid "$@" > "evidence/${phase}-qemu.txt" 2>&1 &
     local wrapper=$! success=1 clean_exit=0 sent_choose=0 sent_confirm=0
-    trap 'if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
+    trap 'if [[ -s work/install-guest.pid ]]; then kill -KILL "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     local max_checks=180
     if [[ "$phase" == install ]]; then max_checks=300; fi
     if [[ "$phase" == installed-reboot ]]; then max_checks=250; fi
@@ -61,7 +62,7 @@ run_guest() {
             success=1
         fi
     fi
-    if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi
+    if [[ -s work/install-guest.pid ]]; then kill -KILL "$(cat work/install-guest.pid)" 2>/dev/null || true; fi
     wait "$wrapper" || true
     trap - EXIT
     if [[ "$success" != 0 ]]; then tail -n 70 "$serial" || true; fi
