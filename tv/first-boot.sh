@@ -91,7 +91,10 @@ apply_theme() {
             chown "$owner" "$dir/tv-theme.tmp" && chmod 0600 "$dir/tv-theme.tmp" &&
             restorecon -RF "$dir" && mv "$dir/tv-theme.tmp" "$prefs" || return 1
     fi
-    cmd uimode night yes && touch "$state/dark-glass"
+    # The shell command persists its caller's user; headless PCs display a separate user.
+    cmd uimode night yes &&
+        settings --user "$user" put secure ui_night_mode 2 &&
+        touch "$state/dark-glass"
 }
 
 # The setup wizard owns HOME until Android setup is complete.
