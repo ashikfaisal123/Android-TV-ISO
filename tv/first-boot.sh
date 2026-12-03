@@ -78,6 +78,22 @@ install_optional_apps() {
     fi
 }
 
+# Seed Monet before its first launch. A configured profile belongs to the user.
+apply_theme() {
+    app=/data/user/$user/com.klevico.monet
+    dir=$app/files/datastore
+    prefs=$dir/launcher_preferences.preferences_pb
+    [ -d "$app" ] || return 1
+    if [ ! -e "$prefs" ]; then
+        owner=$(stat -c '%u:%g' "$app") || return 1
+        mkdir -p "$dir" && chown "$owner" "$app/files" "$dir" || return 1
+        cp /system/etc/tv-apks/monet-theme.pb "$dir/tv-theme.tmp" &&
+            chown "$owner" "$dir/tv-theme.tmp" && chmod 0600 "$dir/tv-theme.tmp" &&
+            restorecon -RF "$dir" && mv "$dir/tv-theme.tmp" "$prefs" || return 1
+    fi
+    cmd uimode night yes && touch "$state/dark-glass"
+}
+
 # The setup wizard owns HOME until Android setup is complete.
 if [ "$(getprop ro.boot.tvtest)" = 1 ] &&
         [ "$(settings --user "$user" get secure user_setup_complete)" != 1 ]; then
@@ -88,6 +104,8 @@ fi
 until [ "$(settings --user "$user" get secure user_setup_complete)" = 1 ]; do
     sleep 5
 done
+
+[ -f "$state/dark-glass" ] || apply_theme
 
 if [ ! -f "$state/home-monet" ]; then
     home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p com.klevico.monet | tail -1)
@@ -126,6 +144,11 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             sleep 3
         done
         printf '%s\n' "$resumed"
+        cmd uimode night
+        prefs=/data/user/$user/com.klevico.monet/files/datastore/launcher_preferences.preferences_pb
+        if grep -aq 'TOP_BAR,WIDGETS,FAVORITES,ALL_APPS,TILES' "$prefs"; then
+            echo "TVTEST Monet glass preferences present"
+        fi
         echo "TVTEST_END"
     } > /dev/ttyS0 2>&1
     if [ "$persist_test" = 1 ]; then

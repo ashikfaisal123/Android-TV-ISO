@@ -95,3 +95,5 @@ grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
 grep -E 'Override size: 1920x1080' evidence/installed-reboot-serial.txt
 grep -E 'topResumedActivity.*com.klevico.monet' evidence/installed-reboot-serial.txt
 grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
+grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Monet glass preferences present' evidence/installed-reboot-serial.txt
