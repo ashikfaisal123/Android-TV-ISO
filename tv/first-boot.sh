@@ -13,14 +13,19 @@ if [ "$(getprop ro.boot.tvpersisttest)" = 1 ] &&
     persist_test=1
     echo "TVPERSIST entering Android check" > /dev/ttyS0
 fi
+installer=0
+if [ "$(getprop ro.boot.tvinstaller)" = 1 ] && grep -qw pc.live=1 /proc/cmdline &&
+        ! grep -qw pc.persist=1 /proc/cmdline; then
+    installer=1
+fi
 user=$(am get-current-user)
 tries=0
 while [ "$user" = 0 ] && [ "$(getprop ro.fw.mu.headless_system_user)" = true ]; do
-    if [ "$persist_test" = 1 ] && [ "$tries" -lt 30 ]; then
+    if { [ "$persist_test" = 1 ] || [ "$installer" = 1 ]; } && [ "$tries" -lt 30 ]; then
         owner=$(cmd user get-main-user)
         case "$owner" in
             ''|0|*[!0-9]*) ;;
-            *) am switch-user "$owner" > /dev/ttyS0 2>&1 ;;
+            *) am switch-user "$owner" ;;
         esac
     fi
     sleep 3
@@ -46,6 +51,27 @@ if [ "$persist_test" = 1 ]; then
         fi
     done
     echo "TVPERSIST user $user unlocked" > /dev/ttyS0
+fi
+if [ "$installer" = 1 ]; then
+    # Bypass onboarding only in this temporary RAM-backed installer session.
+    until [ "$(am get-started-user-state "$user")" = RUNNING_UNLOCKED ]; do
+        am unlock-user "$user"
+        sleep 2
+    done
+    settings --user "$user" put secure user_setup_complete 1
+    settings put global device_provisioned 1
+    cmd package disable-user --user "$user" org.lineageos.setupwizard
+    am start -W --user "$user" -n org.lineageos.pcinstaller/.MainActivity
+    if [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ]; then
+        for _ in $(seq 1 30); do
+            if dumpsys activity activities | grep -E 'topResumedActivity.*org[.]lineageos[.]pcinstaller/[.]MainActivity' > /dev/ttyS0; then
+                echo TVINSTALL_UI_OK > /dev/ttyS0
+                break
+            fi
+            sleep 2
+        done
+    fi
+    exit
 fi
 state=/data/local/tv-setup/$user
 mkdir -p "$state" || exit 1

@@ -48,7 +48,7 @@ run_guest() {
         kill -0 "$wrapper" 2>/dev/null || break
         sleep 5
     done
-    if [[ "$success" == 0 && "$phase" != install ]]; then
+    if [[ "$success" == 0 && "$phase" == installed-* ]]; then
         for _ in {1..45}; do
             if ! kill -0 "$wrapper" 2>/dev/null; then
                 if wait "$wrapper"; then clean_exit=1; fi
@@ -67,6 +67,11 @@ run_guest() {
     if [[ "$success" != 0 ]]; then tail -n 70 "$serial" || true; fi
     return "$success"
 }
+
+# Boot the default USB menu via UEFI and assert the interactive installer is foreground.
+run_guest installer-menu TVINSTALL_UI_OK \
+    -drive if=none,id=stick,file="$image",format=raw,readonly=on \
+    -device usb-storage,drive=stick,bootindex=1
 
 # Install from the input ISO using the same daemon and protocol as PcInstaller.
 run_guest install TVINSTALL_OK \

@@ -51,7 +51,11 @@ sudo umount "$mountdir"
 sudo debugfs -w -f labels.txt system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
 sudo resize2fs -M system.img
-xorriso -indev base.iso -outdev ../Android-TV-Intel-Installer.iso -compliance iso_9660_level=3 -map system.img /lineage/system.img -boot_image any replay -commit
+for cfg in grub loopback; do
+    xorriso -osirrox on -indev base.iso -extract "/boot/grub/$cfg.cfg" "$cfg.original"
+    python3 ../tv/installer-menu.py "$cfg.original" > "$cfg.cfg"
+done
+xorriso -indev base.iso -outdev ../Android-TV-Intel-Installer.iso -compliance iso_9660_level=3 -map grub.cfg /boot/grub/grub.cfg -map loopback.cfg /boot/grub/loopback.cfg -map system.img /lineage/system.img -boot_image any replay -commit
 cd ..
 sha256sum Android-TV-Intel-Installer.iso | tee evidence/sha256.txt
 xorriso -indev Android-TV-Intel-Installer.iso -report_el_torito plain -report_system_area plain > evidence/boot-layout.txt
