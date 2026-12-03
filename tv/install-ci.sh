@@ -80,18 +80,30 @@ run_guest() {
 # Press Enter on the target and confirmation screens of the disposable VM.
 send_enter() {
     python3 - "$1" <<'PYKEY'
-import pathlib, socket, sys, time
+import json, pathlib, socket, sys, time
 with socket.socket(socket.AF_UNIX) as monitor:
+    monitor.settimeout(30)
     monitor.connect("work/ci-ui.sock")
-    img = pathlib.Path("evidence", "install-" + sys.argv[1] + ".ppm").resolve()
-    monitor.sendall(f"screendump {img}\n".encode())
-    time.sleep(0.5)
-    monitor.sendall(b"sendkey ret\n")
-    time.sleep(0.5)
+    with monitor.makefile("rwb", buffering=0) as stream:
+        def execute(command, **args):
+            stream.write(json.dumps({"execute": command, "arguments": args}).encode() + b"\n")
+            while True:
+                reply = json.loads(stream.readline())
+                if "error" in reply:
+                    raise RuntimeError(reply["error"])
+                if "return" in reply:
+                    return
+        assert "QMP" in json.loads(stream.readline())
+        execute("qmp_capabilities")
+        img = pathlib.Path("evidence", "install-" + sys.argv[1] + ".ppm").resolve()
+        execute("screendump", filename=str(img))
+        print("Sending Enter to", sys.argv[1], flush=True)
+        execute("send-key", keys=[{"type": "qcode", "data": "ret"}], **{"hold-time": 120})
+        time.sleep(0.5)
 PYKEY
 }
 run_guest install TVINSTALL_OK \
-    -monitor unix:work/ci-ui.sock,server=on,wait=off \
+    -qmp unix:work/ci-ui.sock,server=on,wait=off \
     -drive if=none,id=stick,file="$image",format=raw,readonly=on \
     -device usb-storage,drive=stick,bootindex=1
 grep -F 'TVINSTALL_UI approved:sda2' evidence/install-serial.txt

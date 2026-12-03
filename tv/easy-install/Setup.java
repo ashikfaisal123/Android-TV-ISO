@@ -14,6 +14,9 @@ public class Setup extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        setShowWhenLocked(true);
+        setTurnScreenOn(true);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         render(getIntent());
     }
     @Override public void onNewIntent(Intent intent) {
@@ -37,6 +40,7 @@ public class Setup extends Activity {
     }
     private Button button(String label, View.OnClickListener click) {
         Button button = new Button(this);
+        button.setFocusableInTouchMode(true);
         button.setText(label);
         button.setAllCaps(false);
         button.setOnClickListener(click);
