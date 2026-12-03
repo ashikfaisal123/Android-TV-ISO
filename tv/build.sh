@@ -33,6 +33,9 @@ while IFS=$'\t' read -r name url digest; do
     sudo install -m 0644 "$file" "$target/$name.apk"
     echo "$name staged ($abi)" | tee -a ../evidence/apps.txt
 done < ../tv/apps.tsv
+bash ../tv/easy-install/build.sh "$PWD/easy-installer.apk"
+sudo install -m 0644 easy-installer.apk "$target/easy-installer.bin"
+sudo install -m 0644 ../tv/easy-install/session.sh "$target/easy-session.sh"
 test -s "$target/monet.apk"
 test -s "$target/minimalist-icons.apk"
 python3 ../tv/monet-theme.py > monet-theme.pb

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 menu = Path(sys.argv[1]).read_text()
+menu = re.sub(r'^menuentry "Secure Boot:[^"\n]*" \{\n[^}]*\}\n?', '', menu, flags=re.M)
 entry = re.search(r'^menuentry "LineageOS" \{\n.*?^\}', menu, re.M | re.S)
 if entry is None or "pc.live=1" not in entry[0] or "set default=0" not in menu:
     sys.exit("Unsupported upstream live menu")

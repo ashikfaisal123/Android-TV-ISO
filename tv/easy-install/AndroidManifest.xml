@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.androidtv.ssdsetup">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="32"/>
+  <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="Install Android TV" android:allowBackup="false">
+    <activity android:name=".Setup" android:exported="true" android:launchMode="singleTask"/>
+    <provider android:name=".Choice" android:authorities="org.androidtv.ssdsetup.choice" android:exported="true"/>
+  </application>
+</manifest>

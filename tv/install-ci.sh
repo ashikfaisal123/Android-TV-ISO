@@ -15,7 +15,6 @@ sudo losetup -d "$loop"
 trap - EXIT
 
 cp /usr/share/OVMF/OVMF_VARS_4M.fd work/install-vars.fd
-xorriso -osirrox on -indev "$image" -extract /lineage/kernel work/install-kernel -extract /lineage/initrd.img work/install-initrd
 accel=(-accel tcg -cpu max)
 if [[ -w /dev/kvm ]]; then
     accel=(-accel kvm -cpu host)
@@ -38,11 +37,21 @@ run_guest() {
         -drive if=pflash,format=raw,file=work/install-vars.fd \
         -drive if=none,id=target,format=raw,file="$disk" -device ide-hd,drive=target,bus=ide.1 \
         -serial file:"$serial" -pidfile work/install-guest.pid "$@" > "evidence/${phase}-qemu.txt" 2>&1 &
-    local wrapper=$! success=1 clean_exit=0
+    local wrapper=$! success=1 clean_exit=0 sent_choose=0 sent_confirm=0
     trap 'if [[ -s work/install-guest.pid ]]; then kill "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     local max_checks=180
+    if [[ "$phase" == install ]]; then max_checks=300; fi
     if [[ "$cores" == 1 ]]; then max_checks=250; fi
     for ((check=0; check<max_checks; check++)); do
+        if [[ "$phase" == install ]]; then
+            if [[ "$sent_choose" == 0 ]] && grep -Fq 'TVINSTALL_UI choose:' "$serial" 2>/dev/null; then
+                send_enter choose
+                sent_choose=1
+            elif [[ "$sent_confirm" == 0 ]] && grep -Fq 'TVINSTALL_UI confirm:' "$serial" 2>/dev/null; then
+                send_enter confirm
+                sent_confirm=1
+            fi
+        fi
         if grep -Fq "$marker" "$serial" 2>/dev/null; then success=0; break; fi
         if grep -Eq 'TVINSTALL_FAILED|Shell>|Kernel panic - not syncing' "$serial" 2>/dev/null; then break; fi
         kill -0 "$wrapper" 2>/dev/null || break
@@ -68,16 +77,24 @@ run_guest() {
     return "$success"
 }
 
-# Boot the default USB menu via UEFI and assert the interactive installer is foreground.
-run_guest installer-menu TVINSTALL_UI_OK \
+# Press Enter on the target and confirmation screens of the disposable VM.
+send_enter() {
+    python3 - "$1" <<'PYKEY'
+import pathlib, socket, sys, time
+with socket.socket(socket.AF_UNIX) as monitor:
+    monitor.connect("work/ci-ui.sock")
+    img = pathlib.Path("evidence", "install-" + sys.argv[1] + ".ppm").resolve()
+    monitor.sendall(f"screendump {img}\n".encode())
+    time.sleep(0.5)
+    monitor.sendall(b"sendkey ret\n")
+    time.sleep(0.5)
+PYKEY
+}
+run_guest install TVINSTALL_OK \
+    -monitor unix:work/ci-ui.sock,server=on,wait=off \
     -drive if=none,id=stick,file="$image",format=raw,readonly=on \
     -device usb-storage,drive=stick,bootindex=1
-
-# Install from the input ISO using the same daemon and protocol as PcInstaller.
-run_guest install TVINSTALL_OK \
-    -kernel work/install-kernel -initrd work/install-initrd \
-    -append 'androidboot.hardware=pc androidboot.selinux=permissive androidboot.tvtest=1 androidboot.tvinstalltest=1 firmware_class.path=/vendor/firmware console=ttyS0,115200 pc.src=lineage pc.live=1 pc.id=live' \
-    -drive file="$image",media=cdrom,readonly=on
+grep -F 'TVINSTALL_UI approved:sda2' evidence/install-serial.txt
 
 # Keep the installer-generated EFI bootloader, disk ID and kernel paths. Add only
 # serial diagnostics to the generated menu in this disposable VM's EFI partition.

@@ -61,17 +61,7 @@ if [ "$installer" = 1 ]; then
     settings --user "$user" put secure user_setup_complete 1
     settings put global device_provisioned 1
     cmd package disable-user --user "$user" org.lineageos.setupwizard
-    am start -W --user "$user" -n org.lineageos.pcinstaller/.MainActivity
-    if [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ]; then
-        for _ in $(seq 1 30); do
-            if dumpsys activity activities | grep -E 'topResumedActivity.*org[.]lineageos[.]pcinstaller/[.]MainActivity' > /dev/ttyS0; then
-                echo TVINSTALL_UI_OK > /dev/ttyS0
-                break
-            fi
-            sleep 2
-        done
-    fi
-    exit
+    exec /system/bin/sh /system/etc/tv-apks/easy-session.sh "$user"
 fi
 state=/data/local/tv-setup/$user
 mkdir -p "$state" || exit 1
