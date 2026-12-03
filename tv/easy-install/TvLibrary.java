@@ -14,15 +14,20 @@ import java.util.*;
 
 public class TvLibrary extends Activity {
     private LinearLayout rows;
+    private TvIconPack projectivy, minimalist;
+    private int matched;
     private String focusKey;
     private Set<String> favorites;
 
     @Override protected void onResume() {
         super.onResume();
+        projectivy = new TvIconPack(this, "dev.projectivy.blueprint.app");
+        minimalist = new TvIconPack(this, "com.hqnscl.minimalist.app");
         drawLibrary();
     }
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private void drawLibrary() {
+        matched = 0;
         favorites = new HashSet<>(getPreferences(0).getStringSet("favorites", Collections.emptySet()));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN |
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
@@ -51,6 +56,7 @@ public class TvLibrary extends Activity {
         heading("TV library", 32);
         if (!pinned.isEmpty()) shelf("Favorites", pinned);
         shelf("All apps", sorted);
+        android.util.Log.i("TvIcons", "Projectivy matches=" + matched);
     }
     private void heading(String title, int size) {
         TextView t = new TextView(this);
@@ -79,8 +85,22 @@ public class TvLibrary extends Activity {
             tile.setMaxLines(2);
             tile.setFocusableInTouchMode(true);
             tile.setTextColor(Color.WHITE);
-            Drawable icon = app.loadIcon(pm);
-            icon.setBounds(0,0,dp(40),dp(40));
+            ComponentName component = new ComponentName(pkg,app.activityInfo.name);
+            Drawable icon = projectivy.find(component);
+            if (icon != null) matched++;
+            if (icon == null) icon = minimalist.find(component);
+            if (icon == null) {
+                int id = app.activityInfo.getIconResource();
+                try {
+                    if (id != 0) icon = pm.getResourcesForApplication(pkg)
+                            .getDrawableForDensity(id, android.util.DisplayMetrics.DENSITY_XXXHIGH, null);
+                } catch (PackageManager.NameNotFoundException | android.content.res.Resources.NotFoundException ignored) {}
+            }
+            if (icon == null) icon = app.loadIcon(pm);
+            if (icon instanceof BitmapDrawable) ((BitmapDrawable)icon).setFilterBitmap(true);
+            int iw = Math.max(1, icon.getIntrinsicWidth()), ih = Math.max(1, icon.getIntrinsicHeight());
+            float scale = Math.min((float)dp(136)/iw, (float)dp(64)/ih);
+            icon.setBounds(0,0,Math.max(1,Math.round(iw*scale)),Math.max(1,Math.round(ih*scale)));
             tile.setCompoundDrawables(null,icon,null,null);
             tile.setPadding(dp(8),dp(10),dp(8),dp(4));
             StateListDrawable bg = new StateListDrawable();
@@ -93,7 +113,7 @@ public class TvLibrary extends Activity {
             }
             tile.setBackgroundTintList(null);
             tile.setBackground(bg);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(150),dp(104));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(172),dp(131));
             lp.rightMargin=dp(10);
             shelf.addView(tile,lp);
             tile.setOnClickListener(v -> {

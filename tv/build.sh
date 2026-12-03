@@ -41,6 +41,7 @@ sudo cp -R storage "$target/"
 sudo install -m 0644 ../tv/easy-install/storage.sh "$target/storage.sh"
 test -s "$target/monet.apk"
 test -s "$target/minimalist-icons.apk"
+test -s "$target/projectivy-icons.apk"
 python3 ../tv/monet-theme.py > monet-theme.pb
 sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"

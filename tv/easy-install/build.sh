@@ -9,7 +9,7 @@ bt=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1
 mkdir -p "$out/classes"
 javac --release 8 -classpath "$api" -d "$out/classes" "$src"/*.java
 "$bt/d8" --min-api 26 --lib "$api" --output "$out" "$out"/classes/org/androidtv/ssdsetup/*.class
-"$bt/aapt" package -f -M "$src/AndroidManifest.xml" -I "$api" -F "$out/ui.apk"
+"$bt/aapt" package -f -S "$src/res" -M "$src/AndroidManifest.xml" -I "$api" -F "$out/ui.apk"
 (cd "$out" && zip -q ui.apk classes.dex)
 "$bt/zipalign" -f 4 "$out/ui.apk" "$out/aligned.apk"
 # A fresh key is sufficient for this temporary USB-only application.

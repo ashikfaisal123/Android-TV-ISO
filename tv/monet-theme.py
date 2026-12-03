@@ -12,7 +12,7 @@ settings = {
     "all_apps_background_opacity": "62",
     "widget_background_opacity": "52",
     "compact_top_bar_background_opacity": "60",
-    "icon_pack_package": "com.hqnscl.minimalist.app",
+    "icon_pack_package": "dev.projectivy.blueprint.app",
 }
 
 

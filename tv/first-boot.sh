@@ -69,7 +69,7 @@ mkdir -p "$state" || exit 1
 if [ ! -f "$state/tv-display" ]; then
     settings put global enable_freeform_support 0
     settings put global force_desktop_mode_on_external_displays 0
-    wm set-display-windowing-mode -d 0 1 && wm size 1920x1080 && touch "$state/tv-display"
+    wm set-display-windowing-mode -d 0 1 && touch "$state/tv-display"
 fi
 if [ "$installer" = 1 ]; then
     # Bypass onboarding only in this temporary RAM-backed installer session.
@@ -94,6 +94,7 @@ install_apk() {
 install_apk /system/etc/tv-apks/monet.apk
 install_apk /system/etc/tv-apks/easy-installer.bin
 install_apk /system/etc/tv-apks/minimalist-icons.apk
+install_apk /system/etc/tv-apks/projectivy-icons.apk
 install_optional_apps() {
     for file in /system/etc/tv-apks/*.apk; do
         [ "$file" = /system/etc/tv-apks/monet.apk ] && continue
@@ -166,6 +167,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
         pm path --user "$user" com.hqnscl.minimalist.app
         cat /proc/version
+        pm path --user "$user" dev.projectivy.blueprint.app
         wm size
         wm get-display-windowing-mode
         cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
@@ -192,10 +194,14 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             sleep 3
         done
         printf '%s\n' "$resumed"
+        logcat -d -s TvIcons:I | tail -8
         cmd uimode night
         prefs=/data/user/$user/com.klevico.monet/files/datastore/launcher_preferences.preferences_pb
         if grep -aq 'TOP_BAR,WIDGETS,FAVORITES,ALL_APPS,TILES' "$prefs"; then
             echo "TVTEST Monet glass preferences present"
+        fi
+        if grep -aq 'dev.projectivy.blueprint.app' "$prefs"; then
+            echo "TVTEST Monet Projectivy selection present"
         fi
         case "$resumed" in *com.klevico.monet/*) ;; *)
             logcat -b crash -d -t 180

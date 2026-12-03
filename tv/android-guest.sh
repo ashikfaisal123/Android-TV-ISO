@@ -18,5 +18,6 @@ if [[ -f evidence/android-serial.txt ]]; then
     sed -n '/TVTEST boot_completed=/,/TVTEST_END/p' evidence/android-serial.txt | tee evidence/android-result.txt
 fi
 grep -q 'TVTEST boot_completed=1' evidence/android-result.txt
-grep -Eq 'Override size: 1920x1080|Physical size: 1920x1080' evidence/android-result.txt
+grep -Eq 'Physical size: [0-9]+x[0-9]+' evidence/android-result.txt
+if grep -q 'Override size:' evidence/android-result.txt; then exit 1; fi
 grep -E 'ResumedActivity.*com.klevico.monet' evidence/android-result.txt
