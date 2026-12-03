@@ -124,6 +124,9 @@ until [ "$(settings --user "$user" get secure user_setup_complete)" = 1 ]; do
     sleep 5
 done
 
+# The upstream PC wizard sets user_setup_complete. Leanback also checks the
+# active TV user's completion flag before dispatching the Home key.
+settings --user "$user" put secure tv_user_setup_complete 1
 [ -f "$state/dark-glass" ] || apply_theme
 
 if [ ! -f "$state/home-monet" ]; then
