@@ -52,6 +52,13 @@ if [ "$persist_test" = 1 ]; then
     done
     echo "TVPERSIST user $user unlocked" > /dev/ttyS0
 fi
+state=/data/local/tv-setup/$user
+mkdir -p "$state" || exit 1
+if [ ! -f "$state/tv-display" ]; then
+    settings put global enable_freeform_support 0
+    settings put global force_desktop_mode_on_external_displays 0
+    wm set-display-windowing-mode -d 0 1 && wm size 1920x1080 && touch "$state/tv-display"
+fi
 if [ "$installer" = 1 ]; then
     # Bypass onboarding only in this temporary RAM-backed installer session.
     until [ "$(am get-started-user-state "$user")" = RUNNING_UNLOCKED ]; do
@@ -63,8 +70,6 @@ if [ "$installer" = 1 ]; then
     cmd package disable-user --user "$user" org.lineageos.setupwizard
     exec /system/bin/sh /system/etc/tv-apks/easy-session.sh "$user"
 fi
-state=/data/local/tv-setup/$user
-mkdir -p "$state" || exit 1
 install_apk() {
     file=$1
     name=${file##*/}
@@ -75,13 +80,8 @@ install_apk() {
 }
 
 install_apk /system/etc/tv-apks/monet.apk
+install_apk /system/etc/tv-apks/easy-installer.bin
 install_apk /system/etc/tv-apks/minimalist-icons.apk
-if [ ! -f "$state/display" ]; then
-    settings put global enable_freeform_support 0
-    settings put global force_desktop_mode_on_external_displays 0
-    # 1 = WINDOWING_MODE_FULLSCREEN
-    wm set-display-windowing-mode -d 0 1 && wm size 1920x1080 && touch "$state/display"
-fi
 install_optional_apps() {
     for file in /system/etc/tv-apks/*.apk; do
         [ "$file" = /system/etc/tv-apks/monet.apk ] && continue
@@ -154,7 +154,9 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         wm get-display-windowing-mode
         cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
         logcat -d -s TvSetup | tail -15
-        am start -W --user "$user" -a android.settings.SETTINGS
+        pm has-feature android.software.leanback
+        am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvSettings
+        dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvSettings'
         input keyevent KEYCODE_HOME
         resumed=
         for _ in $(seq 1 40); do

@@ -3,17 +3,8 @@ set -euo pipefail
 image=Android-TV-Intel-Installer.iso
 disk=work/ci-disk.raw
 truncate -s 24G "$disk"
-sgdisk -o -n 1:2048:+512M -t 1:ef00 -n 2:0:0 -t 2:8300 "$disk"
-read -r esp_start < <(sgdisk -i 1 "$disk" | awk '/First sector/{print $3}')
-loop=$(sudo losetup --find --show --partscan "$disk")
-trap 'sudo losetup -d "$loop"' EXIT
-sudo udevadm settle
-sudo mkfs.fat -F32 -n TVCI_EFI "${loop}p1"
-sudo fsck.fat -vn "${loop}p1"
-sudo mke2fs -q -t ext4 -L TVCI "${loop}p2"
-sudo losetup -d "$loop"
-trap - EXIT
-
+# Start with an incompatible single-partition MBR disk, as found on older PCs.
+printf 'label: dos\n, ,7\n' | sfdisk "$disk"
 cp /usr/share/OVMF/OVMF_VARS_4M.fd work/install-vars.fd
 accel=(-accel tcg -cpu max)
 if [[ -w /dev/kvm ]]; then
@@ -47,7 +38,7 @@ run_guest() {
             if [[ "$sent_choose" == 0 ]] && grep -Fq 'TVINSTALL_UI choose:' "$serial" 2>/dev/null; then
                 send_enter choose
                 sent_choose=1
-            elif [[ "$sent_confirm" == 0 ]] && grep -Fq 'TVINSTALL_UI confirm:' "$serial" 2>/dev/null; then
+            elif [[ "$sent_confirm" == 0 ]] && grep -Fq 'TVINSTALL_UI eraseconfirm:' "$serial" 2>/dev/null; then
                 send_enter confirm
                 sent_confirm=1
             fi
@@ -96,6 +87,9 @@ with socket.socket(socket.AF_UNIX) as monitor:
         assert "QMP" in json.loads(stream.readline())
         execute("qmp_capabilities")
         print("Sending Enter to", sys.argv[1], flush=True)
+        if sys.argv[1] == "confirm":
+            execute("send-key", keys=[{"type": "qcode", "data": "down"}], **{"hold-time": 120})
+            time.sleep(1)
         execute("send-key", keys=[{"type": "qcode", "data": "ret"}], **{"hold-time": 120})
         time.sleep(0.5)
 PYKEY
@@ -104,7 +98,11 @@ run_guest install TVINSTALL_OK \
     -qmp unix:work/ci-ui.sock,server=on,wait=off \
     -drive if=none,id=stick,file="$image",format=raw,readonly=on \
     -device usb-storage,drive=stick,bootindex=1
-grep -F 'TVINSTALL_UI approved:sda2' evidence/install-serial.txt
+grep -F 'TVINSTALL_UI approved:erase_sda' evidence/install-serial.txt
+grep -F 'TVINSTALL prepared sda' evidence/install-serial.txt
+grep -Fi 'windowing mode=fullscreen' evidence/install-serial.txt
+sgdisk -v "$disk"
+read -r esp_start < <(sgdisk -i 1 "$disk" | awk '/First sector/{print $3}')
 
 # Keep the installer-generated EFI bootloader, disk ID and kernel paths. Add only
 # serial diagnostics to the generated menu in this disposable VM's EFI partition.
@@ -129,3 +127,4 @@ grep -E 'topResumedActivity.*com.klevico.monet' evidence/installed-reboot-serial
 grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Monet glass preferences present' evidence/installed-reboot-serial.txt
+grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-reboot-serial.txt

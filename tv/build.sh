@@ -36,6 +36,9 @@ done < ../tv/apps.tsv
 bash ../tv/easy-install/build.sh "$PWD/easy-installer.apk"
 sudo install -m 0644 easy-installer.apk "$target/easy-installer.bin"
 sudo install -m 0644 ../tv/easy-install/session.sh "$target/easy-session.sh"
+bash ../tv/easy-install/bundle-storage.sh storage
+sudo cp -R storage "$target/"
+sudo install -m 0644 ../tv/easy-install/storage.sh "$target/storage.sh"
 test -s "$target/monet.apk"
 test -s "$target/minimalist-icons.apk"
 python3 ../tv/monet-theme.py > monet-theme.pb
@@ -43,10 +46,18 @@ sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
 printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null
+tv_features="$mountdir/system/etc/permissions/android-tv-iso.xml"
+sudo tee "$tv_features" >/dev/null <<'FEATURES'
+<permissions>
+    <feature name="android.software.leanback"/>
+    <feature name="android.hardware.type.television"/>
+    <unavailable-feature name="android.software.freeform_window_management"/>
+</permissions>
+FEATURES
 test -s "$mountdir/system/etc/init/tv-setup.rc"
 (
     cd "$mountdir"
-    find system/etc/tv-apks system/etc/init/tv-setup.rc -print | while read -r entry; do
+    find system/etc/tv-apks system/etc/permissions/android-tv-iso.xml system/etc/init/tv-setup.rc -print | while read -r entry; do
         printf 'ea_set /%s security.selinux "u:object_r:system_file:s0"\n' "$entry"
     done
 ) > labels.txt

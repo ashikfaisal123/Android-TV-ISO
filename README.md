@@ -5,12 +5,12 @@ Intel x86_64 installer and live USB based on the 2026-12-01 microG edition of Ca
 ## Install to the mini PC’s internal drive
 
 1. Download **Android-TV-Intel-Installer.iso** from the successful GitHub Actions run. Compare its SHA-256 with the run's `sha256.txt`. Flash a separate USB stick using Rufus ISO Image mode and NTFS.
-2. Boot the USB in UEFI mode and select **Install Android TV to internal SSD**. Select the internal partition by name and size, then choose **Install Android TV** to confirm.
+2. Boot the USB in UEFI mode and select **Install Android TV to internal SSD**. Choose an existing eligible partition to keep its layout, or **Erase and use entire SSD** to have the installer create the partitions. The erase confirmation deletes every file and operating system on that SSD.
 3. When the installer says installation is complete, shut down, unplug the USB and boot the internal **LineageOS** entry.
 
-The easy installer uses the existing FAT32 EFI System Partition on the target disk. It installs into an AndroidTV folder on a writable ext4, F2FS, Btrfs, NTFS or exFAT partition. NTFS and exFAT use an 8 GiB Android data image. A blank SSD needs a GPT, FAT32 EFI partition and a data partition prepared first. Back up any existing files before partitioning. The easy installer performs no formatting and does not enroll keys or request a MOK password. Use Secure Boot off for this test build unless its signing key is already trusted.
+The easy installer uses the existing FAT32 EFI System Partition on the target disk. It installs into an AndroidTV folder on a writable ext4, F2FS, Btrfs, NTFS or exFAT partition. NTFS and exFAT use an 8 GiB Android data image. The whole-disk option creates GPT, a 512 MiB FAT32 EFI System Partition and an ext4 Android partition. The installer excludes the boot source and USB disks from whole-disk formatting. Back up any files you want to keep. No MOK password is requested. Use Secure Boot off for this test build unless its signing key is already trusted.
 
-The CI installer test boots the actual UEFI USB menu, chooses the prepared ext4 partition and confirms using a virtual keyboard, then verifies two internal disk boots with the USB detached. Physical Lenovo hardware still needs verification.
+The CI installer test boots the actual UEFI USB menu, selects and repartitions a disposable MBR disk and confirms using a virtual keyboard, then verifies two internal disk boots with the USB detached. Physical Lenovo hardware still needs verification.
 
 ## Make a persistent test USB on Windows
 

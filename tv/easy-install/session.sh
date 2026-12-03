@@ -1,5 +1,6 @@
 #!/system/bin/sh
 # Only the ephemeral, nonpersistent USB installer invokes this script.
+. /system/etc/tv-apks/storage.sh
 user=$1
 component=org.androidtv.ssdsetup/.Setup
 package=/system/etc/tv-apks/easy-installer.bin
@@ -10,7 +11,7 @@ trace() {
     fi
 }
 message() {
-    am start -W --user "$user" -n "$component" --es message "$1" >/dev/null
+    am start -W --windowingMode 1 --user "$user" -n "$component" --es message "$1" >/dev/null
 }
 request() {
     printf '%s\n' "$1" | nc -U -W "$2" /dev/socket/pc_installd
@@ -67,25 +68,62 @@ while IFS= read -r part; do
 done <<PARTS
 $parts
 PARTS
+disks=/data/local/tmp/tv-install-disks
+: > "$disks"
+for sys in /sys/class/block/*; do
+    disk=${sys##*/}
+    identity=$(disk_identity "$disk") || continue
+    size=$(($(cat "$sys/size") * 512))
+    model=$(cat "$sys/device/model" 2>/dev/null | tr -cd 'A-Za-z0-9._ -' | cut -c1-40)
+    targets="${targets:+$targets;}erase_$disk,Erase disk,$size,$model"
+    printf '%s %s\n' "$disk" "$identity" >> "$disks"
+done
 if [ -z "$targets" ]; then
-    message 'No eligible internal partition. Use a GPT SSD with a FAT32 EFI partition and an ext4 partition, or a writable NTFS/exFAT partition with at least 15 GiB free.'
-    trace 'TVINSTALL_FAILED no suitable internal target'
+    message 'No available internal SSD detected. Check that the SSD is visible in UEFI and disconnect other external drives.'
+    trace 'TVINSTALL_FAILED no available internal disk'
     exit 1
 fi
-am start -W --user "$user" -n "$component" --es targets "$targets" >/dev/null
+am start -W --windowingMode 1 --user "$user" -n "$component" --es targets "$targets" >/dev/null
 last=
 while :; do
     state=$(content call --user "$user" --uri content://org.androidtv.ssdsetup.choice --method state |
         sed -n 's/.*state=\([a-z]*:[a-zA-Z0-9_-]*\).*/\1/p')
-    if [ "$state" != "$last" ]; then trace "TVINSTALL_UI $state"; last=$state; fi
+    if [ "$state" != "$last" ]; then
+        trace "TVINSTALL_UI $state"
+        if [ "$state" = choose: ]; then trace "$(wm get-display-windowing-mode)"; fi
+        last=$state
+    fi
     case "$state" in approved:*) break;; esac
     sleep 1
 done
 name=${state#approved:}
-args=$(awk -v target="part=$name" '$1==target {print; exit}' "$valid")
+case "$name" in erase_*)
+    disk=${name#erase_}
+    identity=$(awk -v d="$disk" '$1==d {print $2;exit}' "$disks")
+    message "Preparing $disk for Android TV… Keep the USB connected."
+    if ! prepare_disk "$disk" "$identity"; then
+        message "Could not prepare $disk. Check the disk connection and restart the installer."
+        trace "TVINSTALL_FAILED storage preparation $disk"; exit 1
+    fi
+    prefix=$disk
+    case "$disk" in nvme*) prefix=${disk}p;; esac
+    name=${prefix}2
+    args="part=$name folder=AndroidTV system=image data=folder data_size=0"
+    for _ in $(seq 1 15); do
+        parts=$(request LIST 10)
+        if printf '%s\n' "$parts" | grep -Eq "^PART name=$name .*fs=ext4 .*usable=1 "; then break; fi
+        sleep 1
+    done
+    trace "TVINSTALL prepared $disk"
+    ;;
+*) args=$(awk -v target="part=$name" '$1==target {print; exit}' "$valid");;
+esac
 [ -n "$args" ] || exit 1
 plan=$(request "CHECK $args" 10)
 case "$plan" in 'PLAN mode=install '*) ;; *) message 'The destination changed. Restart to select it again.'; exit 1;; esac
+esp=$(value "$plan" esp)
+parent=$(basename "$(dirname "$(readlink -f "/sys/class/block/$name")")")
+[ -n "$esp" ] && [ -e "/sys/class/block/$parent/$esp" ] || { message 'The installer cannot use the EFI partition on the selected SSD.'; exit 1; }
 trace "$plan"
 reply=/data/local/tmp/tv-install-result
 request "INSTALL $args" 180 > "$reply"
