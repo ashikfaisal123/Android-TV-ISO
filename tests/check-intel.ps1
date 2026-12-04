@@ -6,7 +6,10 @@ param(
 )
 $ErrorActionPreference = "Stop"
 function Read-Guest([string]$Command) {
-    $result = & $Adb -s $Serial shell $Command 2>&1
+    # Preserve embedded quotes across Windows PowerShell's native argument parsing.
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Command))
+    $ErrorActionPreference = "Continue"
+    $result = & $Adb -s $Serial shell "echo $encoded | base64 -d | sh" 2>&1
     if ($LASTEXITCODE -ne 0) { return "Unavailable ($LASTEXITCODE): $result" }
     return ($result -join "`n").Trim()
 }
