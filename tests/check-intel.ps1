@@ -21,7 +21,7 @@ $report = [ordered]@{
     cpu = Read-Guest 'grep -m1 "model name" /proc/cpuinfo'
     abi = Read-Guest 'getprop ro.product.cpu.abilist'
     pci = Read-Guest 'for p in /sys/bus/pci/devices/*; do c=$(cat $p/class); case "$c" in 0x03*|0x02*) echo "$c $(cat $p/vendor):$(cat $p/device) $(readlink $p/driver)";; esac; done'
-    graphics = Read-Guest 'dumpsys SurfaceFlinger | grep -im1 GLES'
+    graphics = Read-Guest 'dumpsys SurfaceFlinger | grep -iE '^[[:space:]]*GLES[[:space:]]*:''
     wifi = Read-Guest 'cmd wifi status'
     size = Read-Guest 'wm size'
     windowMode = Read-Guest 'wm get-display-windowing-mode'
@@ -33,7 +33,7 @@ Read-Guest 'am start --user current -a android.settings.SETTINGS' | Out-Null
 Start-Sleep -Seconds 2
 Read-Guest 'input keyevent KEYCODE_HOME' | Out-Null
 Start-Sleep -Seconds 3
-$report['resumed'] = Read-Guest 'dumpsys activity activities | grep -m 1 topResumedActivity'
+$report['resumed'] = Read-Guest 'dumpsys activity activities | grep topResumedActivity | head -n 1'
 $report['syntheticHomePassed'] = $report.resumed -match 'com\.klevico\.monet/'
 if ($PreviousReport) {
     $previous = Get-Content -LiteralPath $PreviousReport -Raw | ConvertFrom-Json
