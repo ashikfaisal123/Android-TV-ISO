@@ -16,3 +16,9 @@ This directory is the shared handoff between the mini PC work and the **Build An
 - The first boot seeds [Arcticons-derived banners](arc-banners/) before launching Arc Home and preserves existing banner preferences. These assets come from [Arcticons](https://github.com/Arcticons-Team/Arcticons). CI checks that Arc's preferences and the matching Settings banner are present on both installed boots.
 - Reconcile the remaining APK and base-system versions against the existing ISO manifest. Verify the SmartTube default quality and playback on Intel before baking any preference changes. The physical tests decoded 2160p AVC, 8-bit HEVC, VP9 and AV1 clips. Hardware HEVC and the tested 10-bit HEVC clip did not pass. The 4K TV link, refresh matching, HDR and actual streaming are separate tests.
 - Verify fresh install, boot without the USB, keyboard/remote at GRUB, launcher startup, normal app fullscreen behavior, wallpaper controls and rotation, and MPEG-2. GitHub CI is the ISO build and virtual-install entry point; physical display and remote checks still need the mini PC.
+
+### Shared verification notes
+
+A multi-install fixture verifies that the TV icon follows the installer-generated default ID even when a different installation sorts first. The recovery submenu includes an explicit original text menu. The easy SSD installer uses UEFI. BIOS USB boot keeps the upstream BIOS modules and live/installer menu; the build does not copy EFI modules into a BIOS loader.
+
+The saved 2160p VP9 software probe produced 30 frames in 0.90 seconds. AV1 took 1.45 or 2.04 seconds for 30 frames, and the tested HEVC Main10 clip failed. These short samples do not establish sustained 4K60, HDR, or SmartTube streaming. SmartTube retains publisher defaults on the tested 1080p display.
