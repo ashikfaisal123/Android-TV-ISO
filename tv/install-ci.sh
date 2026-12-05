@@ -24,7 +24,7 @@ run_guest() {
     rm -f work/install-guest.pid
     LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
         -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
-        -device qemu-xhci -device usb-kbd -device usb-mouse -nic none \
+        -device qemu-xhci -device usb-kbd -device usb-tablet -nic none \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file=work/install-vars.fd \
         -drive if=none,id=target,format=raw,file="$disk" -device ide-hd,drive=target,bus=ide.1 \
@@ -45,8 +45,8 @@ run_guest() {
             fi
             if [[ "$attempts" -lt 6 && "$check" -ge "$next_input" ]]; then
                 case "$state" in
-                    'TVINSTALL_UI choose:') send_enter choose;;
-                    'TVINSTALL_UI eraseconfirm:') send_enter confirm;;
+                    'TVINSTALL_UI choose:') drive_installer choose "$attempts";;
+                    'TVINSTALL_UI eraseconfirm:') drive_installer confirm "$attempts";;
                     *) state=;;
                 esac
                 if [[ -n "$state" ]]; then
@@ -80,10 +80,11 @@ run_guest() {
     return "$success"
 }
 
-# Press Enter on the target and confirmation screens of the disposable VM.
-send_enter() {
-    python3 - "$1" <<'PYKEY'
-import json, socket, sys, time
+# Drive the disposable VM by keyboard first, then by the visible installer button.
+drive_installer() {
+    python3 - "$1" "$2" <<'PYKEY'
+import csv, io, json, pathlib, socket, subprocess, sys, time
+phase, attempt = sys.argv[1:]
 with socket.socket(socket.AF_UNIX) as monitor:
     monitor.settimeout(30)
     monitor.connect("work/ci-ui.sock")
@@ -98,8 +99,40 @@ with socket.socket(socket.AF_UNIX) as monitor:
                     return
         assert "QMP" in json.loads(stream.readline())
         execute("qmp_capabilities")
-        print("Sending Enter to", sys.argv[1], flush=True)
-        if sys.argv[1] == "confirm":
+        screenshot = pathlib.Path(f"evidence/installer-{phase}-{attempt}.ppm").resolve()
+        execute("screendump", filename=str(screenshot))
+        if attempt != "0":
+            ocr = subprocess.run(["tesseract", str(screenshot), "stdout", "--psm", "11", "tsv"],
+                                 capture_output=True, text=True, check=True).stdout
+            rows = list(csv.DictReader(io.StringIO(ocr), delimiter="\t"))
+            width, height = (int(rows[0][axis]) for axis in ("width", "height"))
+            lines = {}
+            for row in rows:
+                if row["text"].strip():
+                    index = tuple(row[key] for key in ("block_num", "par_num", "line_num"))
+                    lines.setdefault(index, []).append(row)
+            target = ("erase and use entire ssd" if phase == "choose"
+                      else "erase ssd and install android tv")
+            for words in lines.values():
+                label = " ".join(word["text"] for word in words).lower()
+                if target not in label:
+                    continue
+                first = words[0]
+                x = int(first["left"]) + int(first["width"]) // 2
+                y = int(first["top"]) + int(first["height"]) // 2
+                print("Clicking verified installer button:", label, flush=True)
+                events = [
+                    {"type": "abs", "data": {"axis": "x", "value": x * 32767 // width}},
+                    {"type": "abs", "data": {"axis": "y", "value": y * 32767 // height}},
+                ]
+                execute("input-send-event", events=events)
+                for down in (True, False):
+                    execute("input-send-event", events=[
+                        {"type": "btn", "data": {"down": down, "button": "left"}}])
+                    time.sleep(0.2)
+                sys.exit(0)
+        print("Sending Enter to", phase, flush=True)
+        if phase == "confirm":
             execute("send-key", keys=[{"type": "qcode", "data": "down"}], **{"hold-time": 120})
             time.sleep(1)
         execute("send-key", keys=[{"type": "qcode", "data": "ret"}], **{"hold-time": 120})
