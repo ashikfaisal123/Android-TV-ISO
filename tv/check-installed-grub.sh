@@ -8,7 +8,8 @@ qemu-system-x86_64 "${accel[@]}" -machine q35 -m 768 -display none -nic none \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
     -drive if=pflash,format=raw,file=work/grub-test-vars.fd \
     -drive file="$disk",format=raw,snapshot=on,if=none,id=target \
-    -device ide-hd,drive=target,bus=ide.1 \
+    -device ide-hd,drive=target,bus=ide.1,bootindex=1 \
+    -serial file:evidence/installed-grub-firmware.txt \
     -monitor unix:work/grub-test.sock,server=on,wait=off -daemonize -pidfile work/grub-test.pid
 trap 'kill "$(cat work/grub-test.pid)" 2>/dev/null || true' EXIT
 python3 - <<'PY'
@@ -30,10 +31,14 @@ def screenshot(label):
 
 with socket.socket(socket.AF_UNIX) as monitor:
     monitor.connect("work/grub-test.sock")
-    for _ in range(28):
+    for attempt in range(28):
         text = screenshot("front")
         if "Starting Android TV" in text and "More options" in text:
             break
+        if "Shell>" in text:
+            raise SystemExit("UEFI entered its shell before starting GRUB")
+        if attempt % 5 == 0:
+            print(f"Firmware frame {attempt}: {text.strip()}", flush=True)
         time.sleep(0.3)
     else:
         raise SystemExit("Installed graphical GRUB countdown did not appear")

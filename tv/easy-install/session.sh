@@ -92,7 +92,7 @@ while :; do
         case "$state" in
             choose:*|eraseconfirm:*)
                 if [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
-                   ! dumpsys window displays | grep -F 'mCurrentFocus' | grep -Fq 'org.androidtv.ssdsetup/.Setup'; then
+                   ! dumpsys window displays | grep -F 'mCurrentFocus' | grep -Eq 'org\.androidtv\.ssdsetup/(org\.androidtv\.ssdsetup)?\.Setup'; then
                     sleep 1
                     continue
                 fi;;

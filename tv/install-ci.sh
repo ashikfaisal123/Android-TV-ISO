@@ -11,9 +11,13 @@ case "$install_mode" in
     service)
         sgdisk --clear --new=1:0:+512M --typecode=1:ef00 --new=2:0:0 --typecode=2:8300 "$disk"
         read -r esp_start < <(sgdisk -i 1 "$disk" | awk '/First sector/{print $3}')
+        read -r esp_end < <(sgdisk -i 1 "$disk" | awk '/Last sector/{print $3}')
         read -r data_start < <(sgdisk -i 2 "$disk" | awk '/First sector/{print $3}')
         read -r data_end < <(sgdisk -i 2 "$disk" | awk '/Last sector/{print $3}')
-        mkfs.fat -F 32 -n ANDROID_EFI --offset="$esp_start" "$disk" 524288
+        truncate -s "$(((esp_end - esp_start + 1) * 512))" work/ci-esp.fat
+        mkfs.fat -F 32 -h "$esp_start" -n ANDROID_EFI work/ci-esp.fat
+        dd if=work/ci-esp.fat of="$disk" bs=512 seek="$esp_start" conv=notrunc,sparse status=none
+        rm -f work/ci-esp.fat
         truncate -s "$(((data_end - data_start + 1) * 512))" work/ci-data.ext4
         mkfs.ext4 -q -F -L TVCI work/ci-data.ext4
         dd if=work/ci-data.ext4 of="$disk" bs=512 seek="$data_start" conv=notrunc,sparse status=none
