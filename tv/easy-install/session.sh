@@ -151,6 +151,15 @@ while kill -0 "$writer" 2>/dev/null; do
 done
 wait "$writer"
 if grep -qx OK "$reply"; then
+    case "$info" in
+        *'secure_boot=1 '*) trace 'TVINSTALL GRUB uses the firmware-compatible text menu with Secure Boot';;
+        *)
+            if /system/bin/sh /system/etc/tv-apks/install-grub.sh "$esp"; then
+                trace TVINSTALL_GRUB_THEME_OK
+            else
+                trace 'TVINSTALL GRUB uses the upstream menu because theme installation did not complete'
+            fi;;
+    esac
     sync
     am start -W --windowingMode 1 --user "$user" -n "$component" --ez complete true >/dev/null
     trace TVINSTALL_OK

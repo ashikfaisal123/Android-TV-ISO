@@ -163,6 +163,10 @@ if [ ! -f "$state/arc-wallpapers" ] && [ -d "/data/media/$user" ]; then
 fi
 
 if [ ! -f "$state/home-arc-tv" ]; then
+    if [ ! -f "$state/arc-banners" ] &&
+       /system/bin/sh /system/etc/tv-apks/seed-arc-banners.sh "$user"; then
+        touch "$state/arc-banners"
+    fi
     home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p local.minipc.arc | tail -1)
     case "$home" in local.minipc.arc/*)
         cmd package set-home-activity --user "$user" "$home" &&
@@ -223,6 +227,10 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         photo_count=$(find "$photos" -maxdepth 1 -name '*.jpg' | wc -l)
         if [ "$photo_count" -ge 10 ]; then
             echo "TVTEST Arc wallpaper library present"
+        fi
+        if [ -s "/data/user/$user/local.minipc.arc/app_flutter/arcticons-tv-15.4.7/com.android.settings.png" ] &&
+           grep -Fq 'name="flutter.custom_banner_com.android.settings"' "/data/user/$user/local.minipc.arc/shared_prefs/FlutterSharedPreferences.xml"; then
+            echo "TVTEST Arc Arcticons defaults present"
         fi
         case "$resumed" in *local.minipc.arc/*) ;; *)
             logcat -b crash -d -t 180

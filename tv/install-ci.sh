@@ -101,6 +101,7 @@ run_guest install TVINSTALL_OK \
     -device usb-storage,drive=stick,bootindex=1
 grep -F 'TVINSTALL_UI approved:erase_sda' evidence/install-serial.txt
 grep -F 'TVINSTALL prepared sda' evidence/install-serial.txt
+grep -F 'TVINSTALL_GRUB_THEME_OK' evidence/install-serial.txt
 grep -Fi 'windowing mode=fullscreen' evidence/install-serial.txt
 sgdisk -v "$disk"
 read -r esp_start < <(sgdisk -i 1 "$disk" | awk '/First sector/{print $3}')
@@ -112,7 +113,13 @@ esp="$disk@@$((esp_start * 512))"
 mdir -i "$esp" ::/EFI/BOOT/
 mdir -i "$esp" ::/EFI/LineageOS/
 mcopy -i "$esp" ::/EFI/LineageOS/grub.cfg work/installed-grub.cfg
+mdir -i "$esp" ::/EFI/LineageOS/arc-tv/theme/icons/arc-tv.png
+mdir -i "$esp" ::/EFI/LineageOS/arc-tv/theme/icons/arc-more.png
+mdir -i "$esp" ::/EFI/LineageOS/grub.cfg.before-arc-theme
+grep -Fx 'set timeout=15' work/installed-grub.cfg
+grep -E '^submenu "More boot options" --class arc-more --hotkey=m ' work/installed-grub.cfg
 grep -E 'linux[[:space:]].*pc.src=AndroidTV .*pc.id=' work/installed-grub.cfg
+bash tv/check-installed-grub.sh "$disk"
 sed -E '/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet$//; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/$/ loglevel=6 androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200/' work/installed-grub.cfg > work/test-grub.cfg
 mcopy -o -i "$esp" work/test-grub.cfg ::/EFI/LineageOS/grub.cfg
 sync
@@ -120,6 +127,7 @@ sync
 # No CD-ROM, direct kernel, or initrd appears in these two invocations.
 run_guest installed-boot TVTEST_END
 grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
+grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-boot-serial.txt
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.txt
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
@@ -131,6 +139,7 @@ grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-reboot-serial.
 grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial.txt
 grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
 grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-reboot-serial.txt

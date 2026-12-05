@@ -27,7 +27,7 @@ message-font: "Unifont Regular 16"
   top = 50%+112
   width = 340
   height = 24
-  text = "Starting Fullscreen test in %d s"
+  text = "Starting Android TV in %d s"
   font = "Unifont Regular 16"
   text_color = "#F0FBFF"
   fg_color = "#31546A"
