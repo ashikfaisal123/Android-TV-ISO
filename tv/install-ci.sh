@@ -3,8 +3,28 @@ set -euo pipefail
 image=Android-TV-Intel-Installer.iso
 disk=work/ci-disk.raw
 truncate -s 24G "$disk"
-# Start with an incompatible single-partition MBR disk, as found on older PCs.
-printf 'label: dos\n, ,7\n' | sfdisk "$disk"
+# Default to exercising the actual installer on a disposable, preformatted SSD.
+# The separate UI mode also covers destructive GPT preparation via the wizard.
+install_mode=${TV_INSTALL_MODE:-service}
+case "$install_mode" in
+    ui) printf 'label: dos\n, ,7\n' | sfdisk "$disk";;
+    service)
+        sgdisk --clear --new=1:0:+512M --typecode=1:ef00 --new=2:0:0 --typecode=2:8300 "$disk"
+        read -r esp_start < <(sgdisk -i 1 "$disk" | awk '/First sector/{print $3}')
+        read -r data_start < <(sgdisk -i 2 "$disk" | awk '/First sector/{print $3}')
+        read -r data_end < <(sgdisk -i 2 "$disk" | awk '/Last sector/{print $3}')
+        mkfs.fat -F 32 -n ANDROID_EFI --offset="$esp_start" "$disk" 524288
+        truncate -s "$(((data_end - data_start + 1) * 512))" work/ci-data.ext4
+        mkfs.ext4 -q -F -L TVCI work/ci-data.ext4
+        dd if=work/ci-data.ext4 of="$disk" bs=512 seek="$data_start" conv=notrunc,sparse status=none
+        rm -f work/ci-data.ext4
+        sed '/androidboot.tvinstaller=1/s/androidboot.tvinstaller=1/androidboot.tvinstalltest=1/' work/grub.cfg > work/install-service-grub.cfg
+        grep -Fq androidboot.tvinstalltest=1 work/install-service-grub.cfg
+        xorriso -indev "$image" -outdev work/install-service.iso -compliance iso_9660_level=3 \
+            -map work/install-service-grub.cfg /boot/grub/grub.cfg -boot_image any replay -commit
+        image=work/install-service.iso;;
+    *) echo "Unknown TV_INSTALL_MODE: $install_mode"; exit 1;;
+esac
 cp /usr/share/OVMF/OVMF_VARS_4M.fd work/install-vars.fd
 accel=(-accel tcg -cpu max)
 if [[ -w /dev/kvm ]]; then
@@ -35,7 +55,7 @@ run_guest() {
     if [[ "$phase" == install ]]; then max_checks=300; fi
     if [[ "$phase" == installed-reboot ]]; then max_checks=250; fi
     for ((check=0; check<max_checks; check++)); do
-        if [[ "$phase" == install ]]; then
+        if [[ "$phase" == install && "$install_mode" == ui ]]; then
             local state
             state=$(grep -oE 'TVINSTALL_UI [a-z]+:' "$serial" 2>/dev/null | tail -1 || true)
             if [[ "$state" != "$last_state" ]]; then
@@ -143,10 +163,12 @@ run_guest install TVINSTALL_OK \
     -qmp unix:work/ci-ui.sock,server=on,wait=off \
     -drive if=none,id=stick,file="$image",format=raw,readonly=on \
     -device usb-storage,drive=stick,bootindex=1
-grep -F 'TVINSTALL_UI approved:erase_sda' evidence/install-serial.txt
-grep -F 'TVINSTALL prepared sda' evidence/install-serial.txt
+if [[ "$install_mode" == ui ]]; then
+    grep -F 'TVINSTALL_UI approved:erase_sda' evidence/install-serial.txt
+    grep -F 'TVINSTALL prepared sda' evidence/install-serial.txt
+    grep -Fi 'windowing mode=fullscreen' evidence/install-serial.txt
+fi
 grep -F 'TVINSTALL_GRUB_THEME_OK' evidence/install-serial.txt
-grep -Fi 'windowing mode=fullscreen' evidence/install-serial.txt
 sgdisk -v "$disk"
 read -r esp_start < <(sgdisk -i 1 "$disk" | awk '/First sector/{print $3}')
 

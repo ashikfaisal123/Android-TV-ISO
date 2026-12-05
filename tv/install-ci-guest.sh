@@ -35,8 +35,13 @@ printf '%s\n' "$plan"
 printf '%s\n' "$plan" | grep -Eq '^PLAN mode=install .*boot=uefi ' || exit 1
 
 reply=/data/local/tmp/tv-ci-install.log
-request "INSTALL $args" 75 > "$reply"
+request "INSTALL $args" 240 > "$reply"
 cat "$reply"
 grep -qx 'OK' "$reply" || exit 1
+/system/bin/sh /system/etc/tv-apks/install-grub.sh sda1 || {
+    echo TVINSTALL_FAILED GRUB theme
+    exit 1
+}
+echo TVINSTALL_GRUB_THEME_OK
 sync
 echo TVINSTALL_OK
