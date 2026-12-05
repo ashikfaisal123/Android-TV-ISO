@@ -29,19 +29,30 @@ run_guest() {
         -drive if=pflash,format=raw,file=work/install-vars.fd \
         -drive if=none,id=target,format=raw,file="$disk" -device ide-hd,drive=target,bus=ide.1 \
         -serial file:"$serial" -pidfile work/install-guest.pid "$@" > "evidence/${phase}-qemu.txt" 2>&1 &
-    local wrapper=$! success=1 clean_exit=0 sent_choose=0 sent_confirm=0
+    local wrapper=$! success=1 clean_exit=0 attempts=0 last_state= next_input=0
     trap 'if [[ -s work/install-guest.pid ]]; then kill -KILL "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     local max_checks=180
     if [[ "$phase" == install ]]; then max_checks=300; fi
     if [[ "$phase" == installed-reboot ]]; then max_checks=250; fi
     for ((check=0; check<max_checks; check++)); do
         if [[ "$phase" == install ]]; then
-            if [[ "$sent_choose" == 0 ]] && grep -Fq 'TVINSTALL_UI choose:' "$serial" 2>/dev/null; then
-                send_enter choose
-                sent_choose=1
-            elif [[ "$sent_confirm" == 0 ]] && grep -Fq 'TVINSTALL_UI eraseconfirm:' "$serial" 2>/dev/null; then
-                send_enter confirm
-                sent_confirm=1
+            local state
+            state=$(grep -oE 'TVINSTALL_UI [a-z]+:' "$serial" 2>/dev/null | tail -1 || true)
+            if [[ "$state" != "$last_state" ]]; then
+                last_state=$state
+                attempts=0
+                next_input=$check
+            fi
+            if [[ "$attempts" -lt 6 && "$check" -ge "$next_input" ]]; then
+                case "$state" in
+                    'TVINSTALL_UI choose:') send_enter choose;;
+                    'TVINSTALL_UI eraseconfirm:') send_enter confirm;;
+                    *) state=;;
+                esac
+                if [[ -n "$state" ]]; then
+                    attempts=$((attempts + 1))
+                    next_input=$((check + 3))
+                fi
             fi
         fi
         if grep -Fq "$marker" "$serial" 2>/dev/null; then success=0; break; fi

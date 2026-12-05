@@ -89,6 +89,14 @@ while :; do
     state=$(content call --user "$user" --uri content://org.androidtv.ssdsetup.choice --method state |
         sed -n 's/.*state=\([a-z]*:[a-zA-Z0-9_-]*\).*/\1/p')
     if [ "$state" != "$last" ]; then
+        case "$state" in
+            choose:*|eraseconfirm:*)
+                if [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
+                   ! dumpsys window displays | grep -F 'mCurrentFocus' | grep -Fq 'org.androidtv.ssdsetup/.Setup'; then
+                    sleep 1
+                    continue
+                fi;;
+        esac
         trace "TVINSTALL_UI $state"
         if [ "$state" = choose: ]; then trace "$(wm get-display-windowing-mode)"; fi
         last=$state
