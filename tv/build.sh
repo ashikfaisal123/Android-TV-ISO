@@ -16,6 +16,24 @@ sudo mount -o loop system.img "$mountdir"
 sudo find "$mountdir" -type f \( -iname '*iwlwifi*' -o -iname 'iwlmvm*' -o -iname 'iwldvm*' -o -iname 'i915*' -o -iname 'xe.ko*' -o -iname '*drv_video*' -o -name 'media_codecs*.xml' -o -iname '*iris*' -o -iname '*crocus*' -o -iname '*vulkan.intel*' \) -printf '%P\n' | sort | tee ../evidence/intel-inventory.txt
 target="$mountdir/system/etc/tv-apks"
 sudo mkdir -p "$target"
+profile=../tv/mini-pc
+sudo install -m 0644 "$profile/arc-tv.apk" "$target/arc-tv.apk"
+sudo install -d -m 0755 "$target/arc-wallpapers"
+sudo install -m 0644 "$profile"/wallpapers/*.jpg "$target/arc-wallpapers/"
+sudo install -m 0644 "$profile/arc-wallpaper.sh" "$target/arc-wallpaper.sh"
+overlays="$mountdir/system/product/overlay"
+sudo install -m 0644 "$profile"/overlays/*.apk "$overlays/"
+keys="$mountdir/system/usr/keylayout/Generic.kl"
+sudo sed -Ei 's/^(key[[:space:]]+1[[:space:]]+)ESCAPE$/\1BACK/; s/^(key[[:space:]]+102[[:space:]]+)MOVE_HOME$/\1HOME/' "$keys"
+grep -Eq '^key[[:space:]]+1[[:space:]]+BACK$' "$keys"
+grep -Eq '^key[[:space:]]+102[[:space:]]+HOME$' "$keys"
+codec="$mountdir/system/vendor/etc/media_codecs.xml"
+if [[ -f "$codec" ]]; then
+    python3 "$profile/merge-codecs.py" "$codec" "$profile/media_codecs.xml" > media-codecs-merged.xml
+else
+    cp "$profile/media_codecs.xml" media-codecs-merged.xml
+fi
+sudo install -m 0644 media-codecs-merged.xml "$codec"
 while IFS=$'\t' read -r name url digest; do
     # F-Droid already ships in the base. Preserve the publisher signature.
     [[ "$name" == org.fdroid.fdroid ]] && continue
@@ -26,7 +44,8 @@ while IFS=$'\t' read -r name url digest; do
     }
     echo "$digest  $file" | sha256sum -c -
     abi=$(unzip -Z1 "$file" | awk -F/ '$1=="lib"{print $2}' | sort -u | xargs)
-    if [[ -n "$abi" && " $abi " != *' x86_64 '* ]]; then
+    if [[ -n "$abi" && " $abi " != *' x86_64 '* ]] &&
+        [[ "$name" != smarttube || " $abi " != *' x86 '* ]]; then
         echo "$name skipped: $abi" | tee -a ../evidence/apps.txt
         continue
     fi
@@ -54,12 +73,17 @@ sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
 printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null
+sudo install -m 0644 "$profile/arc-wallpaper.rc" "$mountdir/system/etc/init/arc-wallpaper.rc"
 test -s "$mountdir/system/etc/init/tv-setup.rc"
 (
     cd "$mountdir"
-    find system/etc/tv-apks system/etc/init/tv-setup.rc -print | while read -r entry; do
+    find system/etc/tv-apks system/etc/init/tv-setup.rc system/etc/init/arc-wallpaper.rc -print | while read -r entry; do
         printf 'ea_set /%s security.selinux "u:object_r:system_file:s0"\n' "$entry"
     done
+    for overlay in TvFullscreen TvHideNavigation TvBootOwner; do
+        printf 'ea_set /system/product/overlay/%s.apk security.selinux "u:object_r:system_file:s0"\n' "$overlay"
+    done
+    printf '%s\n' 'ea_set /system/vendor/etc/media_codecs.xml security.selinux "u:object_r:vendor_configs_file:s0"'
 ) > labels.txt
 sudo umount "$mountdir"
 sudo debugfs -w -f labels.txt system.img

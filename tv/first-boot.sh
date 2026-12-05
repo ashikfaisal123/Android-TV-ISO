@@ -92,6 +92,7 @@ install_apk() {
 }
 
 install_apk /system/etc/tv-apks/monet.apk
+install_apk /system/etc/tv-apks/arc-tv.apk
 install_apk /system/etc/tv-apks/easy-installer.bin
 install_apk /system/etc/tv-apks/minimalist-icons.apk
 install_apk /system/etc/tv-apks/projectivy-icons.apk
@@ -139,12 +140,34 @@ done
 
 [ -f "$state/dark-glass" ] || apply_theme
 
-if [ ! -f "$state/home-monet" ]; then
-    home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p com.klevico.monet | tail -1)
-    case "$home" in com.klevico.monet/*)
+if [ ! -f "$state/arc-wallpapers" ] && [ -d "/data/media/$user" ]; then
+    photos="/data/media/$user/Pictures/Arc-TV-Dark"
+    if [ -d "$photos" ]; then
+        touch "$state/arc-wallpapers"
+    else
+        pending="$photos.tv-seed"
+        owner=$(stat -c '%u:%g' "/data/media/$user")
+        if mkdir -p "$pending" &&
+           cp /system/etc/tv-apks/arc-wallpapers/*.jpg "$pending/" &&
+           chown -R "$owner" "$pending" &&
+           chmod 2770 "$pending" &&
+           chmod 0660 "$pending"/*.jpg &&
+           restorecon -RF "$pending" &&
+           mv "$pending" "$photos"; then
+            touch "$state/arc-wallpapers"
+            for photo in "$photos"/*.jpg; do
+                content call --user "$user" --uri content://media --method scan_file --arg "/storage/emulated/$user/Pictures/Arc-TV-Dark/${photo##*/}" >/dev/null
+            done
+        fi
+    fi
+fi
+
+if [ ! -f "$state/home-arc-tv" ]; then
+    home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p local.minipc.arc | tail -1)
+    case "$home" in local.minipc.arc/*)
         cmd package set-home-activity --user "$user" "$home" &&
         am start --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME &&
-        touch "$state/home-monet";;
+        touch "$state/home-arc-tv";;
     esac
 fi
 
@@ -190,24 +213,18 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         resumed=
         for _ in $(seq 1 40); do
             resumed=$(dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity')
-            case "$resumed" in *com.klevico.monet/*) break;; esac
+            case "$resumed" in *local.minipc.arc/*) break;; esac
             sleep 3
         done
         printf '%s\n' "$resumed"
         logcat -d -s TvIcons:I | tail -8
         cmd uimode night
-        prefs=/data/user/$user/com.klevico.monet/files/datastore/launcher_preferences.preferences_pb
-        if grep -aq 'TOP_BAR,WIDGETS,FAVORITES,ALL_APPS,TILES' "$prefs"; then
-            echo "TVTEST Monet glass preferences present"
+        photos="/data/media/$user/Pictures/Arc-TV-Dark"
+        photo_count=$(find "$photos" -maxdepth 1 -name '*.jpg' | wc -l)
+        if [ "$photo_count" -ge 10 ]; then
+            echo "TVTEST Arc wallpaper library present"
         fi
-        if grep -aq 'wallpaper_rotation_shuffled_sources' "$prefs" &&
-                grep -aq 'file:///system/etc/tv-apks/wallpapers/dusk-02.jpg' "$prefs"; then
-            echo "TVTEST Monet wallpaper library and shuffle preferences present"
-        fi
-        if grep -aq 'dev.projectivy.blueprint.app' "$prefs"; then
-            echo "TVTEST Monet Projectivy selection present"
-        fi
-        case "$resumed" in *com.klevico.monet/*) ;; *)
+        case "$resumed" in *local.minipc.arc/*) ;; *)
             logcat -b crash -d -t 180
             dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
             dumpsys power | grep -E 'mWakefulness=|Display Power:'

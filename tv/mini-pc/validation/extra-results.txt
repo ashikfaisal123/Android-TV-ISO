@@ -1,0 +1,7 @@
+PASS /data/local/tmp/codec-audit/extra/flac.mka c2.android.flac.decoder input=47 output=47 time=0.02s
+DECODE_ERROR /data/local/tmp/codec-audit/extra/hevc-main10.mp4 c2.pc.hevc.decoder java.lang.IllegalStateException: Pending dequeue output buffer request cancelled
+
+DECODE_ERROR /data/local/tmp/codec-audit/extra/hevc-main10.mp4 c2.android.hevc.decoder java.lang.IllegalStateException: Invalid to call at Released state; only valid in executing state
+
+PASS /data/local/tmp/codec-audit/extra/pcm.wav c2.android.raw.decoder input=3 output=3 time=0.00s
+PASS /data/local/tmp/codec-audit/samples/mpeg2.ts c2.android.mpeg2.decoder input=30 output=30 time=0.14s

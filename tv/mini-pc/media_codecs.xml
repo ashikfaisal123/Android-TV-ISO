@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MediaCodecs>
+    <Settings><Domain name="tv" enabled="true" /></Settings>
+    <Decoders>
+        <MediaCodec name="c2.android.vp9.decoder" type="video/x-vnd.on2.vp9" update="true">
+            <Variant name="!slow-cpu">
+                <Limit name="size" min="2x2" max="4096x2160" />
+                <Limit name="block-count" range="1-34560" />
+                <Limit name="blocks-per-second" range="1-2073600" />
+            </Variant>
+        </MediaCodec>
+    </Decoders>
+</MediaCodecs>

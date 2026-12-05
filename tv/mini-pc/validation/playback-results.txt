@@ -1,0 +1,21 @@
+PASS /data/local/tmp/codec-audit/samples/aac.m4a c2.android.aac.decoder input=48 output=47 time=0.07s
+PASS /data/local/tmp/codec-audit/samples/aac.m4a c2.android.inproc.aac.decoder input=48 output=47 time=0.07s
+NO_DECODER /data/local/tmp/codec-audit/samples/ac3.mkv audio/ac3
+NO_DECODER /data/local/tmp/codec-audit/samples/alac.m4a audio/alac
+PASS /data/local/tmp/codec-audit/samples/av1.mp4 c2.android.av1-dav1d.decoder input=30 output=30 time=2.04s
+PASS /data/local/tmp/codec-audit/samples/av1.mp4 c2.android.av1.decoder input=30 output=30 time=1.45s
+PASS /data/local/tmp/codec-audit/samples/avc.mp4 c2.pc.avc.decoder input=30 output=30 time=0.34s
+PASS /data/local/tmp/codec-audit/samples/avc.mp4 c2.android.avc.decoder input=30 output=30 time=0.96s
+NO_DECODER /data/local/tmp/codec-audit/samples/dts.mkv audio/vnd.dts
+NO_DECODER /data/local/tmp/codec-audit/samples/eac3.mkv audio/eac3
+PASS /data/local/tmp/codec-audit/samples/flac.flac c2.android.raw.decoder input=47 output=47 time=0.01s
+DECODE_ERROR /data/local/tmp/codec-audit/samples/hevc.mp4 c2.pc.hevc.decoder java.lang.IllegalStateException: 
+PASS /data/local/tmp/codec-audit/samples/hevc.mp4 c2.android.hevc.decoder input=30 output=30 time=0.88s
+PASS /data/local/tmp/codec-audit/samples/mp3.mp3 c2.android.mp3.decoder input=43 output=43 time=0.01s
+NO_DECODER /data/local/tmp/codec-audit/samples/mpeg2.ts video/mpeg2
+PASS /data/local/tmp/codec-audit/samples/opus.ogg c2.android.opus.decoder input=51 output=51 time=0.01s
+NO_TRACKS /data/local/tmp/codec-audit/samples/truehd.mkv
+PASS /data/local/tmp/codec-audit/samples/vorbis.ogg c2.android.vorbis.decoder input=49 output=48 time=0.02s
+PASS /data/local/tmp/codec-audit/samples/vp8.webm c2.pc.vp8.decoder input=30 output=30 time=0.07s
+PASS /data/local/tmp/codec-audit/samples/vp8.webm c2.android.vp8.decoder input=30 output=30 time=0.14s
+PASS /data/local/tmp/codec-audit/samples/vp9.webm c2.android.vp9.decoder input=30 output=30 time=0.90s

@@ -1,0 +1,58 @@
+title-text: ""
+desktop-color: "#080D17"
+desktop-image: "night.png"
+desktop-image-scale-method: "crop"
+terminal-font: "Unifont Regular 16"
+message-font: "Unifont Regular 16"
+
++ boot_menu {
+  left = 50%-48
+  top = 50%-89
+  width = 99
+  height = 178
+  item_height = 84
+  item_spacing = 10
+  item_padding = 0
+  icon_width = 96
+  icon_height = 84
+  item_icon_space = 2
+  item_font = "Arc Blank"
+  selected_item_pixmap_style = "focus_*.png"
+  scrollbar = false
+}
+
++ progress_bar {
+  id = "__timeout__"
+  left = 50%-170
+  top = 50%+112
+  width = 340
+  height = 24
+  text = "Starting Fullscreen test in %d s"
+  font = "Unifont Regular 16"
+  text_color = "#F0FBFF"
+  fg_color = "#31546A"
+  bg_color = "#101C30"
+  border_color = "#789CB5"
+}
+
++ label {
+  left = 0
+  top = 50%+158
+  width = 100%
+  height = 25
+  align = "center"
+  font = "Unifont Regular 16"
+  color = "#E2E9F6"
+  text = "Up / Down  Move    Enter  Select    T  Boot TV    M  More options"
+}
+
++ label {
+  left = 0
+  top = 50%+186
+  width = 100%
+  height = 25
+  align = "center"
+  font = "Unifont Regular 16"
+  color = "#BCD1E7"
+  text = "E  Edit boot options    C  GRUB console    Esc  Back from a submenu"
+}

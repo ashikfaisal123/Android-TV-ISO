@@ -120,19 +120,17 @@ sync
 # No CD-ROM, direct kernel, or initrd appears in these two invocations.
 run_guest installed-boot TVTEST_END
 grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
-grep -E 'topResumedActivity.*com.klevico.monet' evidence/installed-boot-serial.txt
+grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.txt
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
 grep -E 'Physical size: [0-9]+x[0-9]+' evidence/installed-reboot-serial.txt
 if grep -q 'Override size:' evidence/installed-reboot-serial.txt; then exit 1; fi
 grep -F 'dev.projectivy.blueprint.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -E 'Projectivy matches=[1-9][0-9]*' evidence/installed-reboot-serial.txt
-grep -E 'topResumedActivity.*com.klevico.monet' evidence/installed-reboot-serial.txt
+grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-reboot-serial.txt
 grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Monet wallpaper library and shuffle preferences present' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Monet Projectivy selection present' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Monet glass preferences present' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
 grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
 grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-reboot-serial.txt
