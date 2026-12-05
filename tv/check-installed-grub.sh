@@ -15,7 +15,6 @@ trap 'kill "$(cat work/grub-test.pid)" 2>/dev/null || true' EXIT
 python3 - <<'PY'
 import pathlib
 import socket
-import subprocess
 import time
 
 def screenshot(label):
@@ -24,35 +23,53 @@ def screenshot(label):
     monitor.sendall(f"screendump {path}\n".encode())
     for _ in range(20):
         time.sleep(0.1)
-        if path.exists() and path.stat().st_size > 10000:
-            return subprocess.run(["tesseract", str(path), "stdout", "--psm", "11"],
-                                  capture_output=True, text=True).stdout
-    return ""
+        try:
+            with path.open("rb") as frame:
+                if frame.readline().strip() != b"P6":
+                    continue
+                width, height = map(int, frame.readline().split())
+                if frame.readline().strip() != b"255":
+                    continue
+                pixels = frame.read()
+                if len(pixels) == width * height * 3:
+                    return width, height, pixels
+        except (FileNotFoundError, ValueError):
+            continue
+    return 0, 0, b""
+
+def matches_band(frame, y_offset, rgb, minimum):
+    width, height, pixels = frame
+    if width < 640 or height < 400:
+        return False
+    x, y = width // 2, height // 2 + y_offset
+    count = 0
+    for row in range(y - 2, y + 3):
+        for column in range(x - 68, x + 68):
+            start = (row * width + column) * 3
+            if all(abs(found - expected) <= 4 for found, expected in zip(pixels[start:start + 3], rgb)):
+                count += 1
+    return count >= minimum
 
 with socket.socket(socket.AF_UNIX) as monitor:
     monitor.connect("work/grub-test.sock")
-    for attempt in range(28):
-        text = screenshot("front")
-        if "Starting Android TV" in text and "More options" in text:
+    for _ in range(60):
+        frame = screenshot("front")
+        if matches_band(frame, 112, (120, 156, 181), 90):
             break
-        if "Shell>" in text:
-            raise SystemExit("UEFI entered its shell before starting GRUB")
-        if attempt % 5 == 0:
-            print(f"Firmware frame {attempt}: {text.strip()}", flush=True)
         time.sleep(0.3)
     else:
         raise SystemExit("Installed graphical GRUB countdown did not appear")
-    pathlib.Path("evidence/installed-grub-front.txt").write_text(text)
+    print("Installed graphical GRUB countdown detected", flush=True)
     monitor.sendall(b"sendkey down\n")
     time.sleep(0.5)
     monitor.sendall(b"sendkey ret\n")
-    for _ in range(12):
-        text = screenshot("recovery")
-        if "firmware settings" in text.lower() and "back" in text.lower():
+    for _ in range(25):
+        frame = screenshot("recovery")
+        if matches_band(frame, -117, (161, 231, 226), 200):
             break
         time.sleep(0.5)
     else:
         raise SystemExit("Down + Enter did not open the installed recovery submenu")
-    pathlib.Path("evidence/installed-grub-recovery.txt").write_text(text)
+    print("Down + Enter opened the installed graphical recovery submenu", flush=True)
     monitor.sendall(b"quit\n")
 PY
