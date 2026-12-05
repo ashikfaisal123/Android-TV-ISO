@@ -4,6 +4,6 @@ on property:sys.boot_completed=1
 service tv_arc_wallpaper /system/bin/sh /system/etc/tv-apks/arc-wallpaper.sh
     user root
     group root system
-    seclabel u:r:pc_rootd:s0
+    seclabel u:r:shell:s0
     disabled
     oneshot

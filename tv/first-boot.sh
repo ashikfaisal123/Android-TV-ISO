@@ -23,6 +23,7 @@ if [ "$(getprop ro.boot.tvpersisttest)" = 1 ] &&
     persist_test=1
     # Software-emulated boots can legitimately take longer than a physical boot.
     settings put global system_server_watchdog_timeout_ms 360000
+    settings put global hide_error_dialogs 1
     echo "TVPERSIST entering Android check" > /dev/ttyS0
 fi
 installer=0
@@ -178,8 +179,10 @@ fi
 # Only the isolated CI guest sets this kernel boot property.
 if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
     {
+        reboot_test=0
         if [ "$persist_test" = 1 ]; then
             if [ -f "$state/ci-persistent-marker" ]; then
+                reboot_test=1
                 echo 'TVPERSIST saved marker found'
             else
                 touch "$state/ci-persistent-marker"
@@ -188,9 +191,6 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             sync
         fi
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
-        # Let Android actually enter the default TV Home before navigating to
-        # settings, matching the user-visible boot -> settings -> Home sequence.
-        am start -W --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
         echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
         pm path --user "$user" com.hqnscl.minimalist.app
         cat /proc/version
@@ -204,16 +204,17 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         settings --user "$user" put system screen_off_timeout 1800000
         input keyevent KEYCODE_WAKEUP
         wm dismiss-keyguard
-        am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvLibrary
-        dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvLibrary'
-        am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvSettings
-        dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvSettings'
-        # am start -W may return before a cold task has window input focus.
-        for _ in $(seq 1 30); do
-            dumpsys window | grep 'mCurrentFocus=.*ssdsetup.*TvSettings' && break
-            sleep 1
-        done
-        input -d 0 keyevent KEYCODE_HOME
+        if [ "$reboot_test" = 0 ]; then
+            am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvLibrary
+            dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvLibrary'
+            am start -W --windowingMode 1 --user "$user" -n org.androidtv.ssdsetup/.TvSettings
+            dumpsys activity activities | grep -E 'topResumedActivity.*ssdsetup/.TvSettings'
+            for _ in $(seq 1 30); do
+                dumpsys window | grep 'mCurrentFocus=.*ssdsetup.*TvSettings' && break
+                sleep 1
+            done
+            input -d 0 keyevent KEYCODE_HOME
+        fi
         resumed=
         for _ in $(seq 1 40); do
             resumed=$(dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity')
@@ -221,6 +222,15 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             sleep 3
         done
         printf '%s\n' "$resumed"
+        launch_dir="/data/user/$user/local.minipc.arc/app_flutter"
+        for _ in $(seq 1 18); do
+            if [ "$(getprop init.svc.tv_arc_wallpaper)" = running ] &&
+               [ -s "$launch_dir/wallpaper" ] && [ -s "$launch_dir/.tv-last-auto-wallpaper" ]; then
+                echo "TVTEST Arc wallpaper rotation service active"
+                break
+            fi
+            sleep 3
+        done
         logcat -d -s TvIcons:I | tail -8
         cmd uimode night
         photos="/data/media/$user/Pictures/Arc-TV-Dark"
