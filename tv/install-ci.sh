@@ -46,7 +46,10 @@ run_guest() {
     fi
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
     rm -f work/install-guest.pid
-    LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
+    LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+        printf "%s\n%s\n" "$DISPLAY" "$XAUTHORITY" > work/ci-x-display
+        exec "$@"
+    ' _ qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
         -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
         -device qemu-xhci -device usb-kbd -device usb-tablet -nic none \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
@@ -110,7 +113,7 @@ run_guest() {
 # Drive the disposable VM by keyboard first, then by the visible installer button.
 drive_installer() {
     python3 - "$1" "$2" <<'PYKEY'
-import csv, io, json, pathlib, socket, subprocess, sys, time
+import csv, io, json, os, pathlib, socket, subprocess, sys, time
 phase, attempt = sys.argv[1:]
 with socket.socket(socket.AF_UNIX) as monitor:
     monitor.settimeout(30)
@@ -127,7 +130,13 @@ with socket.socket(socket.AF_UNIX) as monitor:
         assert "QMP" in json.loads(stream.readline())
         execute("qmp_capabilities")
         screenshot = pathlib.Path(f"evidence/installer-{phase}-{attempt}.ppm").resolve()
-        execute("screendump", filename=str(screenshot))
+        try:
+            execute("screendump", filename=str(screenshot))
+        except RuntimeError:
+            display, authority = pathlib.Path("work/ci-x-display").read_text().splitlines()
+            env = {**os.environ, "DISPLAY": display, "XAUTHORITY": authority}
+            capture = subprocess.run(["xwd", "-root", "-silent"], env=env, capture_output=True, check=True)
+            subprocess.run(["convert", "xwd:-", str(screenshot)], input=capture.stdout, check=True)
         if phase == "observe":
             sys.exit(0)
         if attempt != "0":
