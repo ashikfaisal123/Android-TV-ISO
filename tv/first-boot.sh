@@ -195,6 +195,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
         pm path --user "$user" com.hqnscl.minimalist.app
         pm path --user "$user" com.donnnno.arcticons
+        dumpsys package local.minipc.arc | sed -n 's/^ *versionCode=\([0-9][0-9]*\).*$/TVTEST Arc versionCode=\1/p' | head -n 1
         cat /proc/version
         pm path --user "$user" dev.projectivy.blueprint.app
         wm size

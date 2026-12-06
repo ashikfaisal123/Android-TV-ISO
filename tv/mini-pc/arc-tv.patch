@@ -1511,7 +1511,7 @@ index 0000000..8a0b282
 +
 +:omega
 diff --git a/lib/providers/apps_service.dart b/lib/providers/apps_service.dart
-index 5780e20..16bea7b 100644
+index 5780e20..29376dc 100644
 --- a/lib/providers/apps_service.dart
 +++ b/lib/providers/apps_service.dart
 @@ -107,6 +107,10 @@ class AppsService extends ChangeNotifier
@@ -1525,6 +1525,63 @@ index 5780e20..16bea7b 100644
          _iconCache.remove(changedPackageName);
          _bannerCache.remove(changedPackageName);
          _dirtyImagePackages.add(changedPackageName);
+@@ -173,6 +177,10 @@ class AppsService extends ChangeNotifier
+               _applications[newApp.packageName] = newApp;
+             } else {
+               _applications[newApp.packageName] = newApp;
++              final targetCategory = _findTargetCategoryForNewApp();
++              if (targetCategory != null) {
++                await addToCategory(newApp, targetCategory, shouldNotifyListeners: false);
++              }
+             }
+             _iconCache.remove(newApp.packageName);
+             _bannerCache.remove(newApp.packageName);
+@@ -279,6 +287,9 @@ class AppsService extends ChangeNotifier
+     Map<String, (Map, AppsCompanion)> appsFromSystemByPackageName = Map.fromEntries(appEntries);
+ 
+     List<App> appsFromDatabase = await appsFromDatabaseFuture;
++    final knownPackages = appsFromDatabase.map((app) => app.packageName).toSet();
++    final newlyDiscoveredPackages = appsFromSystemByPackageName.keys
++        .where((packageName) => !knownPackages.contains(packageName));
+     final Iterable<App> appsRemovedFromSystem = appsFromDatabase
+         .where((app) => !appsFromSystemByPackageName.containsKey(app.packageName));
+ 
+@@ -341,6 +352,14 @@ class AppsService extends ChangeNotifier
+       }
+     }
+ 
++    final targetCategory = _findTargetCategoryForNewApp();
++    if (targetCategory != null) {
++      for (final packageName in newlyDiscoveredPackages) {
++        await addToCategory(_applications[packageName]!, targetCategory,
++            shouldNotifyListeners: false);
++      }
++    }
++
+     for (Category category in _categoriesById.values) {
+       sortCategory(category);
+     }
+@@ -371,6 +390,7 @@ class AppsService extends ChangeNotifier
+   /// Finds the appropriate category for a newly installed app.
+   /// Returns "All Apps" category, or falls back to first non-Favorites category.
+   Category? _findTargetCategoryForNewApp() {
++    if (_categoriesById.isEmpty) return null;
+     return _categoriesById.values.firstWhere(
+       (c) => c.name.toLowerCase() == "all apps",
+       orElse: () {
+diff --git a/lib/models/app.dart b/lib/models/app.dart
+index 1cdfcce..6f23c8d 100644
+--- a/lib/models/app.dart
++++ b/lib/models/app.dart
+@@ -47,7 +47,7 @@ class App
+   App.fromSystem(Map<dynamic, dynamic> data):
+     packageName = data['packageName'],
+     name = data['name'],
+-    version = data['version'],
++    version = data['version'] ?? '',
+     hidden = false,
+     sideloaded = data['sideloaded'],
+     categoryOrders = Map() {
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
 index a3c4198..2c450a2 100644
 --- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
@@ -1556,10 +1613,10 @@ index a3c4198..2c450a2 100644
              // only; getActivityBanner falls back to the application banner when the activity has none.
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/ThemedAppBanner.java b/android/app/src/main/java/com/leanbitlab/ltvL/ThemedAppBanner.java
 new file mode 100644
-index 0000000..b416c83
+index 0000000..e3d620e
 --- /dev/null
 +++ b/android/app/src/main/java/com/leanbitlab/ltvL/ThemedAppBanner.java
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,144 @@
 +package com.omeda.arc;
 +
 +import android.content.ComponentName;
@@ -1578,6 +1635,8 @@ index 0000000..b416c83
 +import android.graphics.drawable.AdaptiveIconDrawable;
 +import android.graphics.drawable.Drawable;
 +import android.os.Build;
++import android.text.TextPaint;
++import android.text.TextUtils;
 +import android.util.Xml;
 +
 +import org.xmlpull.v1.XmlPullParser;
@@ -1603,10 +1662,10 @@ index 0000000..b416c83
 +    }
 +
 +    byte[] render(String packageName) throws PackageManager.NameNotFoundException {
++        ApplicationInfo app = packages.getApplicationInfo(packageName, 0);
 +        Drawable glyph = fromPack(packageName);
 +        boolean flat = glyph != null;
 +        if (!flat) {
-+            ApplicationInfo app = packages.getApplicationInfo(packageName, 0);
 +            glyph = app.loadIcon(packages);
 +            if (Build.VERSION.SDK_INT >= 33 && glyph instanceof AdaptiveIconDrawable adaptive) {
 +                Drawable monochrome = adaptive.getMonochrome();
@@ -1642,8 +1701,16 @@ index 0000000..b416c83
 +            width = Math.max(1, Math.round(scale * glyph.getIntrinsicWidth()));
 +            height = Math.max(1, Math.round(scale * glyph.getIntrinsicHeight()));
 +        }
-+        glyph.setBounds(256 - width / 2, 144 - height / 2, 256 + (width + 1) / 2, 144 + (height + 1) / 2);
++        glyph.setBounds(256 - width / 2, 114 - height / 2, 256 + (width + 1) / 2, 114 + (height + 1) / 2);
 +        glyph.draw(canvas);
++
++        TextPaint labelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
++        labelPaint.setColor(Color.rgb(217, 223, 230));
++        labelPaint.setTextAlign(Paint.Align.CENTER);
++        labelPaint.setTextSize(27);
++        CharSequence label = TextUtils.ellipsize(app.loadLabel(packages), labelPaint, 454, TextUtils.TruncateAt.END);
++        canvas.drawText(label.toString(), 256, 237, labelPaint);
++
 +        ByteArrayOutputStream output = new ByteArrayOutputStream();
 +        banner.compress(Bitmap.CompressFormat.PNG, 100, output);
 +        banner.recycle();
