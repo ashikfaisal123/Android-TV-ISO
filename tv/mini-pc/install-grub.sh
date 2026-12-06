@@ -27,27 +27,7 @@ cp "$stage/unicode.pf2" arc-tv.new/
 cp "$stage/"*.txt "$stage/"*.png "$stage/icon-only.pf2" arc-tv.new/theme/
 cp -R "$stage/icons" arc-tv.new/theme/
 cat "$stage/installed-header.cfg" > grub.cfg.arc-new
-awk '
-    !main && /^menuentry "/ {
-        main=1
-        sub(/ *\{$/, " --class arc-tv --hotkey=t {")
-    }
-    main && !more { print }
-    main && !more && /^}/ {
-        more=1
-        print ""
-        print "submenu \"More boot options\" --class arc-more --hotkey=m --id arc-more {"
-        print "    set timeout=-1"
-        print "    set default=0"
-        print "    if [ -n \"$theme\" ]; then"
-        print "        set theme=\"$prefix/arc-tv/theme/recovery-theme.txt\""
-        print "        export theme"
-        print "    fi"
-        next
-    }
-    more { print "    " $0 }
-    END { if (!more) exit 1; print "}" }
-' grub.cfg.before-arc-theme >> grub.cfg.arc-new
+awk -f "$stage/installed-menu.awk" grub.cfg.before-arc-theme >> grub.cfg.arc-new
 grep -Eq '^[[:space:]]+linux .*pc.src=AndroidTV .*pc.id=' grub.cfg.arc-new
 grep -Eq '^[[:space:]]+submenu ' grub.cfg.arc-new
 mv arc-tv.new arc-tv
