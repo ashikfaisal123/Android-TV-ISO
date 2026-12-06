@@ -22,3 +22,11 @@ This directory is the shared handoff between the mini PC work and the **Build An
 A multi-install fixture verifies that the TV icon follows the installer-generated default ID even when a different installation sorts first. The recovery submenu includes an explicit original text menu. The easy SSD installer uses UEFI. BIOS USB boot keeps the upstream BIOS modules and live/installer menu; the build does not copy EFI modules into a BIOS loader.
 
 The saved 2160p VP9 software probe produced 30 frames in 0.90 seconds. AV1 took 1.45 or 2.04 seconds for 30 frames, and the tested HEVC Main10 clip failed. These short samples do not establish sustained 4K60, HDR, or SmartTube streaming. SmartTube retains publisher defaults on the tested 1080p display.
+
+### Verified installer download
+
+[Android-TV-Intel-Installer.iso](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47583639026/artifacts/15960403485) was built from `d9ef43913defb7aaa2431bf3b4ecf53e3bf1bd46`. Size is 5,637,341,184 bytes. The build and upload SHA-256 is `77b2771058f7e0825571b4841f30172123dbf75cd2f14843b233eaeabb16fb1d`. GitHub expires the file at 2027-01-05 00:13:07 UTC.
+
+- [Build and two-boot evidence](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47583639026). BIOS and UEFI USB startup, installation to a disposable UEFI disk, graphical countdown and recovery, two USB-detached boots, persisted data, Arc Home, Arcticons preferences and the wallpaper service passed.
+- [Interactive erase evidence](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47615610643). Diagnostic commit `a63a9ac68e2730e2b73cc8d367e04ffbafbff81c` exercised the wizard against the same installer source, confirmed whole-disk erase, prepared the virtual SSD, installed Android and opened graphical GRUB recovery. This run published evidence only.
+- Physical reinstallation, remote operation of the new boot menu and SmartTube 4K/HDR streaming remain unverified.
