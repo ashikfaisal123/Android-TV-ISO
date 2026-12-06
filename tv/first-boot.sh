@@ -93,6 +93,7 @@ install_apk() {
 }
 
 install_apk /system/etc/tv-apks/monet.apk
+install_apk /system/etc/tv-apks/arcticons.apk
 install_apk /system/etc/tv-apks/arc-tv.apk
 install_apk /system/etc/tv-apks/easy-installer.bin
 install_apk /system/etc/tv-apks/minimalist-icons.apk
@@ -193,6 +194,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
         echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
         pm path --user "$user" com.hqnscl.minimalist.app
+        pm path --user "$user" com.donnnno.arcticons
         cat /proc/version
         pm path --user "$user" dev.projectivy.blueprint.app
         wm size

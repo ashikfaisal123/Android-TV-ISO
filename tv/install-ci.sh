@@ -213,5 +213,6 @@ grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep 
 grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial.txt
+grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -F 'TVTEST Arc wallpaper rotation service active' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
