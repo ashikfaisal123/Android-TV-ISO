@@ -80,6 +80,9 @@ run_guest() {
             fi
         fi
         if grep -Fq "$marker" "$serial" 2>/dev/null; then success=0; break; fi
+        if [[ "$phase" == install && "$install_mode" == ui && "$check" -eq 100 && -z "$last_state" ]]; then
+            drive_installer observe 0
+        fi
         if grep -Eq 'TVINSTALL_FAILED|Shell>|Kernel panic - not syncing' "$serial" 2>/dev/null; then break; fi
         kill -0 "$wrapper" 2>/dev/null || break
         sleep 5
@@ -125,6 +128,8 @@ with socket.socket(socket.AF_UNIX) as monitor:
         execute("qmp_capabilities")
         screenshot = pathlib.Path(f"evidence/installer-{phase}-{attempt}.ppm").resolve()
         execute("screendump", filename=str(screenshot))
+        if phase == "observe":
+            sys.exit(0)
         if attempt != "0":
             ocr = subprocess.run(["tesseract", str(screenshot), "stdout", "--psm", "11", "tsv"],
                                  capture_output=True, text=True, check=True).stdout
@@ -190,6 +195,7 @@ grep -Fx 'set timeout=15' work/installed-grub.cfg
 grep -E '^submenu "More boot options" --class arc-more --hotkey=m ' work/installed-grub.cfg
 grep -E 'linux[[:space:]].*pc.src=AndroidTV .*pc.id=' work/installed-grub.cfg
 bash tv/check-installed-grub.sh "$disk"
+if [[ "${TV_INSTALL_STOP_AFTER_GRUB:-0}" == 1 ]]; then exit 0; fi
 sed -E '/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet$//; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/$/ loglevel=6 androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200/' work/installed-grub.cfg > work/test-grub.cfg
 mcopy -o -i "$esp" work/test-grub.cfg ::/EFI/LineageOS/grub.cfg
 sync

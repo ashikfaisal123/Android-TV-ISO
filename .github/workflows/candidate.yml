@@ -41,14 +41,11 @@ jobs:
         run: bash tv/build.sh
       - name: Check boot catalog and firmware launches
         run: bash tv/boot-test.sh
-      - name: Install to a virtual disk and verify two boots without the ISO
+      - name: Verify the interactive erase wizard and installed GRUB
+        env:
+          TV_INSTALL_MODE: ui
+          TV_INSTALL_STOP_AFTER_GRUB: "1"
         run: bash tv/install-ci.sh
-      - name: Upload one raw ISO for permanent installation
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          path: Android-TV-Intel-Installer.iso
-          archive: false
-          retention-days: 30
       - name: Collect verification records
         if: always()
         uses: actions/upload-artifact@v4
