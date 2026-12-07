@@ -18,6 +18,7 @@ target="$mountdir/system/etc/tv-apks"
 sudo mkdir -p "$target"
 profile=../tv/mini-pc
 sudo install -m 0644 "$profile/arc-tv.apk" "$target/arc-tv.apk"
+sudo install -m 0644 "$profile/arc-icon-match-shortcut.apk" "$target/arc-icon-match-shortcut.apk"
 sudo install -d -m 0755 "$target/arc-wallpapers"
 sudo install -m 0644 "$profile"/wallpapers/*.jpg "$target/arc-wallpapers/"
 sudo install -m 0644 "$profile/arc-wallpaper.sh" "$target/arc-wallpaper.sh"

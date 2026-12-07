@@ -243,27 +243,6 @@ index 3d7cfc8..60d5d80 100644
          }
      }
  
-diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index 358c130..48ca144 100644
---- a/android/app/src/main/AndroidManifest.xml
-+++ b/android/app/src/main/AndroidManifest.xml
-@@ -44,6 +44,7 @@
-     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
- 
-     <queries>
-+        <package android:name="com.donnnno.arcticons" />
-         <intent>
-             <action android:name="android.intent.action.MAIN" />
-         </intent>
-@@ -63,7 +64,7 @@
-         android:banner="@drawable/banner"
-         android:fullBackupContent="true"
-         android:icon="@mipmap/ic_launcher"
--        android:label="Arc Launcher"
-+        android:label="Arc Launcher TV"
-         android:requestLegacyExternalStorage="true"
-         android:usesCleartextTraffic="true">
-         <!--
 diff --git a/android/build.gradle b/android/build.gradle
 index a02803d..a545526 100644
 --- a/android/build.gradle
@@ -1510,65 +1489,6 @@ index 0000000..8a0b282
 +if "%OS%"=="Windows_NT" endlocal
 +
 +:omega
-diff --git a/lib/providers/apps_service.dart b/lib/providers/apps_service.dart
-index 5780e20..29376dc 100644
---- a/lib/providers/apps_service.dart
-+++ b/lib/providers/apps_service.dart
-@@ -107,6 +107,10 @@ class AppsService extends ChangeNotifier
-       }
- 
-       if (changedPackageName != null) {
-+        if (changedPackageName == 'com.donnnno.arcticons') {
-+          _bannerCache.clear();
-+          _dirtyImagePackages.addAll(_applications.keys);
-+        }
-         _iconCache.remove(changedPackageName);
-         _bannerCache.remove(changedPackageName);
-         _dirtyImagePackages.add(changedPackageName);
-@@ -173,6 +177,10 @@ class AppsService extends ChangeNotifier
-               _applications[newApp.packageName] = newApp;
-             } else {
-               _applications[newApp.packageName] = newApp;
-+              final targetCategory = _findTargetCategoryForNewApp();
-+              if (targetCategory != null) {
-+                await addToCategory(newApp, targetCategory, shouldNotifyListeners: false);
-+              }
-             }
-             _iconCache.remove(newApp.packageName);
-             _bannerCache.remove(newApp.packageName);
-@@ -279,6 +287,9 @@ class AppsService extends ChangeNotifier
-     Map<String, (Map, AppsCompanion)> appsFromSystemByPackageName = Map.fromEntries(appEntries);
- 
-     List<App> appsFromDatabase = await appsFromDatabaseFuture;
-+    final knownPackages = appsFromDatabase.map((app) => app.packageName).toSet();
-+    final newlyDiscoveredPackages = appsFromSystemByPackageName.keys
-+        .where((packageName) => !knownPackages.contains(packageName));
-     final Iterable<App> appsRemovedFromSystem = appsFromDatabase
-         .where((app) => !appsFromSystemByPackageName.containsKey(app.packageName));
- 
-@@ -341,6 +352,14 @@ class AppsService extends ChangeNotifier
-       }
-     }
- 
-+    final targetCategory = _findTargetCategoryForNewApp();
-+    if (targetCategory != null) {
-+      for (final packageName in newlyDiscoveredPackages) {
-+        await addToCategory(_applications[packageName]!, targetCategory,
-+            shouldNotifyListeners: false);
-+      }
-+    }
-+
-     for (Category category in _categoriesById.values) {
-       sortCategory(category);
-     }
-@@ -371,6 +390,7 @@ class AppsService extends ChangeNotifier
-   /// Finds the appropriate category for a newly installed app.
-   /// Returns "All Apps" category, or falls back to first non-Favorites category.
-   Category? _findTargetCategoryForNewApp() {
-+    if (_categoriesById.isEmpty) return null;
-     return _categoriesById.values.firstWhere(
-       (c) => c.name.toLowerCase() == "all apps",
-       orElse: () {
 diff --git a/lib/models/app.dart b/lib/models/app.dart
 index 1cdfcce..6f23c8d 100644
 --- a/lib/models/app.dart
@@ -1761,31 +1681,6 @@ index 0000000..e3d620e
 +        packageIcons = byPackage;
 +    }
 +}
-diff --git a/lib/widgets/app_card.dart b/lib/widgets/app_card.dart
-index 7159346..18d390a 100644
---- a/lib/widgets/app_card.dart
-+++ b/lib/widgets/app_card.dart
-@@ -27,6 +27,7 @@ import 'package:arclauncher/providers/settings_service.dart';
- import 'package:arclauncher/widgets/app_card_contour_painter.dart';
- import 'package:arclauncher/widgets/application_info_panel.dart';
- import 'package:arclauncher/widgets/focus_keyboard_listener.dart';
-+import 'package:arclauncher/widgets/settings/settings_panel.dart';
- import 'package:flutter/material.dart';
- import 'package:flutter/rendering.dart';
- import 'package:flutter/services.dart';
-@@ -580,7 +581,11 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
-         setState(() => _clicked = true);
-         Future.delayed(const Duration(milliseconds: 150), () {
-           if (!mounted) return;
--          context.read<AppsService>().launchApp(widget.application);
-+          if (widget.application.packageName == 'local.minipc.arc') {
-+            SettingsPanel.open(context);
-+          } else {
-+            context.read<AppsService>().launchApp(widget.application);
-+          }
-           // Reset after a short delay so it looks normal when user returns
-           Future.delayed(const Duration(milliseconds: 500), () {
-             if (mounted) {
 diff --git a/lib/widgets/focus_aware_app_bar.dart b/lib/widgets/focus_aware_app_bar.dart
 index 59ebbfa..755fdc0 100644
 --- a/lib/widgets/focus_aware_app_bar.dart
@@ -1820,3 +1715,478 @@ index e262880..1b6342e 100644
    @override
    State<SettingsPanel> createState() => _SettingsPanelState();
  }
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index 358c130..4252d08 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -42,8 +42,11 @@
+ 
+     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
++    <permission android:name="local.minipc.arc.permission.OPEN_ICON_MATCH"
++        android:protectionLevel="signature" />
+ 
+     <queries>
++        <package android:name="com.donnnno.arcticons" />
+         <intent>
+             <action android:name="android.intent.action.MAIN" />
+         </intent>
+@@ -63,7 +66,7 @@
+         android:banner="@drawable/banner"
+         android:fullBackupContent="true"
+         android:icon="@mipmap/ic_launcher"
+-        android:label="Arc Launcher"
++        android:label="Arc Launcher TV"
+         android:requestLegacyExternalStorage="true"
+         android:usesCleartextTraffic="true">
+         <!--
+@@ -98,6 +101,11 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity android:name=".IconMatchActivity" android:exported="true"
++            android:permission="local.minipc.arc.permission.OPEN_ICON_MATCH"
++            android:screenOrientation="landscape"
++            android:theme="@android:style/Theme.Material.NoActionBar" />
++
+         <service
+             android:name=".ClockScreensaverService"
+             android:exported="true"
+diff --git a/lib/providers/apps_service.dart b/lib/providers/apps_service.dart
+index 5780e20..ce76666 100644
+--- a/lib/providers/apps_service.dart
++++ b/lib/providers/apps_service.dart
+@@ -75,8 +75,24 @@ class AppsService extends ChangeNotifier
+     _pendingReorderFocusCategoryId = categoryId;
+   }
+ 
+-  final Set<String> _dirtyImagePackages = {};
+-  bool consumeDirtyImage(String packageName) => _dirtyImagePackages.remove(packageName);
++  final Map<String, int> _imageRevisions = {};
++  int imageRevision(String packageName) => _imageRevisions[packageName] ?? 0;
++  void _markImageChanged(String packageName) {
++    _imageRevisions[packageName] = imageRevision(packageName) + 1;
++  }
++
++  String? _lastIconMatchImport;
++
++  Future<void> refreshIconMatchBanners() async {
++    final prefs = await _prefsAsync;
++    await prefs.reload();
++    final latest = prefs.getString('icon_match_import');
++    if (latest == _lastIconMatchImport) return;
++    _lastIconMatchImport = latest;
++    _bannerCache.clear();
++    _applications.keys.forEach(_markImageChanged);
++    notifyListeners();
++  }
+ 
+   List<App> get applications => UnmodifiableListView(_applications.values.sortedBy((application) => application.name));
+ 
+@@ -107,9 +123,13 @@ class AppsService extends ChangeNotifier
+       }
+ 
+       if (changedPackageName != null) {
++        if (changedPackageName == 'com.donnnno.arcticons') {
++          _bannerCache.clear();
++          _applications.keys.forEach(_markImageChanged);
++        }
+         _iconCache.remove(changedPackageName);
+         _bannerCache.remove(changedPackageName);
+-        _dirtyImagePackages.add(changedPackageName);
++        _markImageChanged(changedPackageName);
+       }
+ 
+       switch (event["action"]) {
+@@ -173,6 +193,10 @@ class AppsService extends ChangeNotifier
+               _applications[newApp.packageName] = newApp;
+             } else {
+               _applications[newApp.packageName] = newApp;
++              final targetCategory = _findTargetCategoryForNewApp();
++              if (targetCategory != null) {
++                await addToCategory(newApp, targetCategory, shouldNotifyListeners: false);
++              }
+             }
+             _iconCache.remove(newApp.packageName);
+             _bannerCache.remove(newApp.packageName);
+@@ -279,6 +303,9 @@ class AppsService extends ChangeNotifier
+     Map<String, (Map, AppsCompanion)> appsFromSystemByPackageName = Map.fromEntries(appEntries);
+ 
+     List<App> appsFromDatabase = await appsFromDatabaseFuture;
++    final knownPackages = appsFromDatabase.map((app) => app.packageName).toSet();
++    final newlyDiscoveredPackages = appsFromSystemByPackageName.keys
++        .where((packageName) => !knownPackages.contains(packageName));
+     final Iterable<App> appsRemovedFromSystem = appsFromDatabase
+         .where((app) => !appsFromSystemByPackageName.containsKey(app.packageName));
+ 
+@@ -341,6 +368,14 @@ class AppsService extends ChangeNotifier
+       }
+     }
+ 
++    final targetCategory = _findTargetCategoryForNewApp();
++    if (targetCategory != null) {
++      for (final packageName in newlyDiscoveredPackages) {
++        await addToCategory(_applications[packageName]!, targetCategory,
++            shouldNotifyListeners: false);
++      }
++    }
++
+     for (Category category in _categoriesById.values) {
+       sortCategory(category);
+     }
+@@ -371,6 +406,7 @@ class AppsService extends ChangeNotifier
+   /// Finds the appropriate category for a newly installed app.
+   /// Returns "All Apps" category, or falls back to first non-Favorites category.
+   Category? _findTargetCategoryForNewApp() {
++    if (_categoriesById.isEmpty) return null;
+     return _categoriesById.values.firstWhere(
+       (c) => c.name.toLowerCase() == "all apps",
+       orElse: () {
+@@ -417,7 +453,7 @@ class AppsService extends ChangeNotifier
+     final prefs = await _prefsAsync;
+     await prefs.setString('custom_banner_$packageName', imagePath);
+     _bannerCache.remove(packageName);
+-    _dirtyImagePackages.add(packageName);
++    _markImageChanged(packageName);
+     notifyListeners();
+   }
+ 
+@@ -433,7 +469,7 @@ class AppsService extends ChangeNotifier
+     }
+     await prefs.remove('custom_banner_$packageName');
+     _bannerCache.remove(packageName);
+-    _dirtyImagePackages.add(packageName);
++    _markImageChanged(packageName);
+     notifyListeners();
+   }
+ 
+diff --git a/lib/flauncher.dart b/lib/flauncher.dart
+index 5b78ce3..90822b0 100644
+--- a/lib/flauncher.dart
++++ b/lib/flauncher.dart
+@@ -88,6 +88,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
+   void didChangeAppLifecycleState(AppLifecycleState state) {
+     if (state == AppLifecycleState.resumed) {
+       context.read<WatchNextService>().refreshPermissionAndItems();
++      context.read<AppsService>().refreshIconMatchBanners();
+     }
+   }
+ 
+diff --git a/lib/widgets/app_card.dart b/lib/widgets/app_card.dart
+index 7159346..7d1280a 100644
+--- a/lib/widgets/app_card.dart
++++ b/lib/widgets/app_card.dart
+@@ -27,6 +27,7 @@ import 'package:arclauncher/providers/settings_service.dart';
+ import 'package:arclauncher/widgets/app_card_contour_painter.dart';
+ import 'package:arclauncher/widgets/application_info_panel.dart';
+ import 'package:arclauncher/widgets/focus_keyboard_listener.dart';
++import 'package:arclauncher/widgets/settings/settings_panel.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter/rendering.dart';
+ import 'package:flutter/services.dart';
+@@ -102,6 +103,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
+ 
+   (AppImageType, ImageProvider)? _loadedImage;
+   bool _imageLoadError = false;
++  int _imageRevision = 0;
+ 
+   late final AnimationController _animation;
+ 
+@@ -145,7 +147,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
+       _loadedImage = null;
+       _imageLoadError = false;
+       _loadAppImage(appsService);
+-    } else if (appsService.consumeDirtyImage(widget.application.packageName)) {
++    } else if (_imageRevision != appsService.imageRevision(widget.application.packageName)) {
+       _loadAppImage(appsService);
+     }
+ 
+@@ -293,6 +295,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
+   }
+ 
+   Future<void> _loadAppImage(AppsService service) async {
++    _imageRevision = service.imageRevision(widget.application.packageName);
+     try {
+       Uint8List bytes = Uint8List(0);
+ 
+@@ -580,7 +583,11 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
+         setState(() => _clicked = true);
+         Future.delayed(const Duration(milliseconds: 150), () {
+           if (!mounted) return;
+-          context.read<AppsService>().launchApp(widget.application);
++          if (widget.application.packageName == 'local.minipc.arc') {
++            SettingsPanel.open(context);
++          } else {
++            context.read<AppsService>().launchApp(widget.application);
++          }
+           // Reset after a short delay so it looks normal when user returns
+           Future.delayed(const Duration(milliseconds: 500), () {
+             if (mounted) {
+diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/IconMatchActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/IconMatchActivity.java
+new file mode 100644
+index 0000000..d8322db
+--- /dev/null
++++ b/android/app/src/main/java/com/leanbitlab/ltvL/IconMatchActivity.java
+@@ -0,0 +1,262 @@
++package com.omeda.arc;
++
++import android.app.Activity;
++import android.app.AlertDialog;
++import android.content.Intent;
++import android.content.SharedPreferences;
++import android.content.pm.PackageManager;
++import android.content.pm.ResolveInfo;
++import android.graphics.BitmapFactory;
++import android.net.Uri;
++import android.os.Bundle;
++import android.util.Base64;
++import android.webkit.ValueCallback;
++import android.webkit.WebChromeClient;
++import android.webkit.WebMessage;
++import android.webkit.WebMessagePort;
++import android.webkit.WebResourceRequest;
++import android.webkit.WebView;
++import android.webkit.WebViewClient;
++
++import java.io.File;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.OutputStream;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import java.util.UUID;
++
++public final class IconMatchActivity extends Activity {
++    private static final String HOST = "arc-icon-match.vartest-labo-6408.chatgpt.site";
++    private static final Uri SITE = Uri.parse("https://" + HOST + "/");
++    private static final String PNG_URL_PREFIX = "data:image/png;base64,";
++    private static final int MAX_PNG_BYTES = 512 * 1024;
++    private static final int OPEN_ICON = 1;
++    private static final int SAVE_BANNER = 2;
++
++    private WebView web;
++    private WebMessagePort bridge;
++    private ValueCallback<Uri[]> imagePicker;
++    private byte[] pendingDownload;
++    private AlertDialog appPicker;
++
++    @Override
++    protected void onCreate(Bundle state) {
++        super.onCreate(state);
++        web = new WebView(this);
++        web.setBackgroundColor(0xff10161e);
++        web.getSettings().setJavaScriptEnabled(true);
++        web.getSettings().setAllowFileAccess(false);
++        web.getSettings().setAllowContentAccess(true);
++        web.setWebViewClient(new WebViewClient() {
++            @Override
++            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
++                return !isSite(request.getUrl());
++            }
++
++            @Override
++            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
++                closeBridge();
++            }
++
++            @Override
++            public void onPageFinished(WebView view, String url) {
++                String currentUrl = view.getUrl();
++                if (bridge != null || currentUrl == null || !isSite(Uri.parse(url)) || !isSite(Uri.parse(currentUrl))) return;
++                WebMessagePort[] ports = view.createWebMessageChannel();
++                bridge = ports[0];
++                bridge.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
++                    @Override
++                    public void onMessage(WebMessagePort port, WebMessage message) {
++                        if (port == bridge) handleMessage(message.getData());
++                    }
++                });
++                view.postWebMessage(new WebMessage("arc-icon-match:ready", new WebMessagePort[]{ports[1]}), SITE);
++            }
++        });
++        web.setWebChromeClient(new WebChromeClient() {
++            @Override
++            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
++                if (imagePicker != null) imagePicker.onReceiveValue(null);
++                imagePicker = callback;
++                Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
++                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
++                if (startPicker(picker, OPEN_ICON)) return true;
++                imagePicker = null;
++                callback.onReceiveValue(null);
++                reply("error", "No image picker is available.");
++                return true;
++            }
++        });
++        setContentView(web);
++        web.requestFocus();
++        web.loadUrl(SITE.toString());
++    }
++
++    private boolean isSite(Uri uri) {
++        return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
++                && (uri.getPort() == -1 || uri.getPort() == 443);
++    }
++
++    private void handleMessage(String message) {
++        if (message == null || message.length() > MAX_PNG_BYTES * 4 / 3 + 256) return;
++        String[] fields = message.split("\\|", 3);
++        if (fields.length != 3 || !fields[2].startsWith(PNG_URL_PREFIX)) {
++            reply("error", "Arc could not read this banner.");
++            return;
++        }
++        byte[] png;
++        try {
++            png = Base64.decode(fields[2].substring(PNG_URL_PREFIX.length()), Base64.DEFAULT);
++        } catch (IllegalArgumentException error) {
++            reply("error", "Arc could not read this banner.");
++            return;
++        }
++
++        BitmapFactory.Options dimensions = new BitmapFactory.Options();
++        dimensions.inJustDecodeBounds = true;
++        if (png.length <= MAX_PNG_BYTES) BitmapFactory.decodeByteArray(png, 0, png.length, dimensions);
++        if (!"image/png".equals(dimensions.outMimeType) || dimensions.outWidth != 512 || dimensions.outHeight != 288) {
++            reply("error", "Choose a 512 × 288 PNG banner.");
++            return;
++        }
++
++        switch (fields[0]) {
++            case "apply" -> chooseApp(png);
++            case "save" -> {
++                if (pendingDownload != null) return;
++                pendingDownload = png;
++                String filename = fields[1].matches("[a-z0-9-]{1,130}\\.png") ? fields[1] : "arc-banner.png";
++                Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT)
++                        .addCategory(Intent.CATEGORY_OPENABLE).setType("image/png")
++                        .putExtra(Intent.EXTRA_TITLE, filename);
++                if (!startPicker(save, SAVE_BANNER)) {
++                    pendingDownload = null;
++                    reply("error", "No file saver is available.");
++                }
++            }
++            default -> reply("error", "Arc did not recognize this action.");
++        }
++    }
++
++    private void chooseApp(byte[] png) {
++        if (appPicker != null) return;
++        PackageManager packages = getPackageManager();
++        Map<String, String> labels = new LinkedHashMap<>();
++        for (String category : new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
++            Intent launch = new Intent(Intent.ACTION_MAIN).addCategory(category);
++            for (ResolveInfo app : packages.queryIntentActivities(launch, 0)) {
++                labels.putIfAbsent(app.activityInfo.packageName, app.loadLabel(packages).toString());
++            }
++        }
++        ArrayList<Map.Entry<String, String>> apps = new ArrayList<>(labels.entrySet());
++        apps.sort(Comparator.comparing(Map.Entry<String, String>::getValue, String.CASE_INSENSITIVE_ORDER)
++                .thenComparing(Map.Entry::getKey));
++        if (apps.isEmpty()) {
++            reply("error", "There are no launchable apps to customize.");
++            return;
++        }
++        String[] choices = apps.stream().map(entry ->
++                java.util.Collections.frequency(labels.values(), entry.getValue()) > 1
++                        ? entry.getValue() + " (" + entry.getKey() + ")" : entry.getValue()
++        ).toArray(String[]::new);
++        int[] selection = {-1};
++        appPicker = new AlertDialog.Builder(this)
++                .setTitle("Apply banner to an app")
++                .setSingleChoiceItems(choices, -1, (dialog, index) -> {
++                    selection[0] = index;
++                    appPicker.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
++                })
++                .setNegativeButton("Cancel", (dialog, which) -> reply("cancel", ""))
++                .setPositiveButton("Apply", (dialog, which) -> {
++                    Map.Entry<String, String> app = apps.get(selection[0]);
++                    applyBanner(app.getKey(), app.getValue(), png);
++                })
++                .setOnCancelListener(dialog -> reply("cancel", ""))
++                .create();
++        appPicker.setOnDismissListener(dialog -> appPicker = null);
++        appPicker.show();
++        appPicker.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
++    }
++
++    private void applyBanner(String packageName, String label, byte[] png) {
++        File folder = new File(getFilesDir(), "icon-match-banners");
++        File banner = null;
++        try {
++            if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Cannot create banner directory");
++            banner = File.createTempFile("banner-", ".png", folder);
++            try (OutputStream output = new FileOutputStream(banner)) {
++                output.write(png);
++            }
++            // Use the same preference keys as the launcher's Set Custom Banner action.
++            SharedPreferences prefs = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE);
++            String key = "flutter.custom_banner_" + packageName;
++            String oldPath = prefs.getString(key, null);
++            if (!prefs.edit().putString(key, banner.getAbsolutePath())
++                    .putString("flutter.icon_match_import", UUID.randomUUID().toString()).commit()) {
++                prefs.edit().putString(key, oldPath).apply();
++                throw new IOException("Cannot save the banner preference");
++            }
++            if (oldPath != null) {
++                File oldBanner = new File(oldPath);
++                if (folder.equals(oldBanner.getParentFile())) oldBanner.delete();
++            }
++            reply("apply", "Banner applied to " + label.replace('|', ' ') + ".");
++        } catch (IOException error) {
++            if (banner != null) banner.delete();
++            reply("error", "Arc could not save the banner.");
++        }
++    }
++
++    private boolean startPicker(Intent intent, int code) {
++        try {
++            startActivityForResult(intent, code);
++            return true;
++        } catch (android.content.ActivityNotFoundException error) {
++            return false;
++        }
++    }
++
++    @Override
++    protected void onActivityResult(int request, int result, Intent data) {
++        super.onActivityResult(request, result, data);
++        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
++        if (request == OPEN_ICON && imagePicker != null) {
++            imagePicker.onReceiveValue(uri != null ? new Uri[]{uri} : null);
++            imagePicker = null;
++        } else if (request == SAVE_BANNER && pendingDownload != null) {
++            if (uri != null) {
++                try (OutputStream output = getContentResolver().openOutputStream(uri)) {
++                    if (output == null) throw new IOException("Cannot open download");
++                    output.write(pendingDownload);
++                    reply("save", "PNG saved.");
++                } catch (IOException error) {
++                    reply("error", "Arc could not save the PNG.");
++                }
++            }
++            pendingDownload = null;
++        }
++    }
++
++    private void reply(String type, String message) {
++        if (bridge != null) bridge.postMessage(new WebMessage(type + "|" + message));
++    }
++
++    private void closeBridge() {
++        if (bridge != null) {
++            bridge.close();
++            bridge = null;
++        }
++    }
++
++    @Override
++    protected void onDestroy() {
++        if (imagePicker != null) imagePicker.onReceiveValue(null);
++        if (appPicker != null) appPicker.dismiss();
++        closeBridge();
++        web.destroy();
++        super.onDestroy();
++    }
++}
