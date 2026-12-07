@@ -197,13 +197,29 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         pm path --user "$user" com.hqnscl.minimalist.app
         pm path --user "$user" com.donnnno.arcticons
         pm path --user "$user" local.minipc.arciconmatch
-        # Android 17 no longer includes every per-user signature grant in the
-        # stable part of dumpsys package output. Ask Package Manager directly
-        # so CI checks the effective permission instead of its text format.
-        icon_match_permission=$(pm check-permission \
-            local.minipc.arc.permission.OPEN_ICON_MATCH local.minipc.arciconmatch "$user")
-        echo "TVTEST Arc Icon Match signature permission=$icon_match_permission"
-        [ "$icon_match_permission" = granted ] || echo 'TVTEST Arc Icon Match signature permission denied'
+        if [ "$reboot_test" = 1 ]; then
+            # Exercise the exported Arc activity through the standalone app.
+            # If the signature permission is missing, the shortcut falls back
+            # to a browser and this activity never becomes the resumed screen.
+            icon_match_start=/data/local/tmp/arc-icon-match-start.txt
+            am start -W --windowingMode 1 --user "$user" \
+                -n local.minipc.arciconmatch/.OpenIconMatch > "$icon_match_start" 2>&1
+            icon_match_activity=
+            for _ in $(seq 1 20); do
+                icon_match_activity=$(dumpsys activity activities | \
+                    grep -E 'topResumedActivity.*local.minipc.arc/com.omeda.arc.IconMatchActivity' | head -n 1)
+                [ -n "$icon_match_activity" ] && break
+                sleep 1
+            done
+            if [ -n "$icon_match_activity" ]; then
+                echo 'TVTEST Arc Icon Match signature permission=granted'
+                printf '%s\n' "$icon_match_activity"
+                input -d 0 keyevent KEYCODE_HOME
+            else
+                echo 'TVTEST Arc Icon Match signature permission=denied'
+                cat "$icon_match_start"
+            fi
+        fi
         dumpsys package local.minipc.arc | sed -n 's/^ *versionCode=\([0-9][0-9]*\).*$/TVTEST Arc versionCode=\1/p' | head -n 1
         cat /proc/version
         pm path --user "$user" dev.projectivy.blueprint.app
