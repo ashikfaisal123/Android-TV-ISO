@@ -19,11 +19,11 @@ This directory is the shared handoff between the mini PC work and the **Build An
 
 ### Shared verification notes
 
-On the Lenovo mini PC, the owner activated Arc 4144’s own tile and confirmed that it opened Arc settings. All 44 custom icon assignments survived the update. With Arc 4145 and Arc Icon Match shortcut v2, the owner applied a banner from the hosted converter to a temporary app. On returning Home, Arc displayed the chosen tile. The owner removed the test app and banner and confirmed all 44 existing custom banners remained.
+User device evidence from the physical Lenovo mini PC, rather than fresh-install CI: the owner activated Arc 4144’s own tile and confirmed that it opened Arc settings. All 44 custom icon assignments survived the update. With Arc 4145 and Arc Icon Match shortcut v2, the owner applied a banner from the hosted converter to a temporary app. On returning Home, Arc displayed the chosen tile. The owner removed the test app and banner and confirmed all 44 existing custom banners remained.
 
-On the Lenovo mini PC, the owner verified that long-pressing a tile and choosing **Customize Icon** opened Arc Icon Match with the installed app’s icon and name. Applying the design saved the banner for the source app, returned to Arc and refreshed that exact tile. The standalone shortcut remains compatible.
+The same user device evidence verifies Arc 4146: long-pressing a tile and choosing **Customize Icon** opened Arc Icon Match with the installed app’s icon and name prefilled. Applying the design saved the banner for the source app, returned to Arc and refreshed that exact tile. The standalone shortcut remained compatible. These interaction checks have not yet been repeated from the current installer ISO.
 
-The final installer must include `c4501a66f1529dd7aa011a1f4193919265c94379` or a descendant. Verify Arc 4146 and the shortcut’s signature permission after reboot before publishing its ISO link.
+The current verified installer includes `c4501a66f1529dd7aa011a1f4193919265c94379` through descendant `552992d889731ad3eefc6b6bf5f96fc130e0478a`. Current CI verified installed Arc 4146 and the shortcut’s signature permission after reboot before publishing the ISO link below.
 
 A multi-install fixture verifies that the TV icon follows the installer-generated default ID even when a different installation sorts first. The recovery submenu includes an explicit original text menu. The easy SSD installer uses UEFI. BIOS USB boot keeps the upstream BIOS modules and live/installer menu; the build does not copy EFI modules into a BIOS loader.
 
@@ -31,11 +31,13 @@ The saved 2160p VP9 software probe produced 30 frames in 0.90 seconds. AV1 took 
 
 ### Verified installer download
 
-[Android-TV-Intel-Installer.iso](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47583639026/artifacts/15960403485) was built from `d9ef43913defb7aaa2431bf3b4ecf53e3bf1bd46`. Size is 5,637,341,184 bytes. The build and upload SHA-256 is `77b2771058f7e0825571b4841f30172123dbf75cd2f14843b233eaeabb16fb1d`. GitHub expires the file at 2027-01-05 00:13:07 UTC.
+[Android-TV-Intel-Installer.iso](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47761351202/artifacts/16035717521) was built from `552992d889731ad3eefc6b6bf5f96fc130e0478a`, a verified descendant of `c4501a66f1529dd7aa011a1f4193919265c94379`. Size is 5,708,906,496 bytes. The raw ISO build checksum and uploaded artifact digest both equal SHA-256 `e5180109b345b1da4ac1fc22f0c0a81fd38de73f58a9b2f3baa95e7e6bfcf40e`. GitHub expires the file at 2027-01-06 06:37:40 UTC.
 
-- [Build and two-boot evidence](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47583639026). BIOS and UEFI USB startup, installation to a disposable UEFI disk, graphical countdown and recovery, two USB-detached boots, persisted data, Arc Home, Arcticons preferences and the wallpaper service passed.
-- [Interactive erase evidence](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47615610643). Diagnostic commit `a63a9ac68e2730e2b73cc8d367e04ffbafbff81c` exercised the wizard against the same installer source, confirmed whole-disk erase, prepared the virtual SSD, installed Android and opened graphical GRUB recovery. This run published evidence only.
-- Physical reinstallation, remote operation of the new boot menu and SmartTube 4K/HDR streaming remain unverified.
+- [Current build and evidence](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47761351202). BIOS and UEFI USB startup, installation to a disposable UEFI disk, graphical countdown and recovery, two boots with the ISO detached, persisted data, Arc Home, installed Arc 4146, installed Arcticons, wallpaper state and the shortcut’s signature permission after reboot passed. CI exercised shortcut v2 and observed the protected Arc Icon Match activity, then returned Home. The [evidence artifact](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47761351202/artifacts/16036306194) expires at 2027-03-07 06:07:35 UTC.
+- [Earlier interactive erase-wizard evidence](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47615610643). Diagnostic commit `a63a9ac68e2730e2b73cc8d367e04ffbafbff81c` exercised the wizard against the earlier installer source, confirmed whole-disk erase, prepared the virtual SSD, installed Android and opened graphical GRUB recovery. This was a separate evidence-only run; the current CI used its preformatted disposable-disk service path.
+- Physical reinstallation of the current ISO, remote operation of its boot menu, repetition of the Arc 4146 tile-customization interaction and SmartTube 4K/HDR streaming remain pending.
+
+**Whole-disk erase warning:** the physical installer’s erase option destroys every partition and file on the selected disk. Back up the target and disconnect other drives before confirming it.
 
 Arc Icon Match is bundled as `arc-icon-match-shortcut.apk`. Its launcher tile opens the public converter in Arc and can apply a selected banner to an installed app. The shortcut sources are inside `icon-match-shortcut`. Sign the shortcut and Arc Launcher with the same existing key so Android grants the shortcut permission to open the converter in Arc.
 
