@@ -1,0 +1,24 @@
+name: Check installed dual-boot layout
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/dual-boot/**'
+      - '.github/workflows/dual-boot-layout.yml'
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record available build storage
+        run: df -h "$GITHUB_WORKSPACE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Compile pinned LineageOS PC mount planner
+        run: |
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/mateusseiboth/android_device_pc_x86_64/135e323829800da2287a115ebb9fe9d40f9ad05a/initrd/pc_init.c -o "$RUNNER_TEMP/pc_init.c"
+          echo "2d28e7fc22ee90cfdb0fcdc538c63a60319050b83a3e66f55594a0ce8f42e37b  $RUNNER_TEMP/pc_init.c" | sha256sum --check
+          cc -O2 -o "$RUNNER_TEMP/pc-init" "$RUNNER_TEMP/pc_init.c"
+      - name: Check both installed targets and missing payload handling
+        run: python3 tools/dual-boot/test-menu.py "$RUNNER_TEMP/pc-init"
