@@ -1502,35 +1502,6 @@ index 1cdfcce..6f23c8d 100644
      hidden = false,
      sideloaded = data['sideloaded'],
      categoryOrders = Map() {
-diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-index a3c4198..2c450a2 100644
---- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-+++ b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-@@ -172,6 +172,7 @@ public class MainActivity extends FlutterActivity {
-     @Override
-     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
-         super.configureFlutterEngine(flutterEngine);
-+        themedBanners = new ThemedAppBanner(getApplicationContext());
- 
-         BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
- 
-@@ -481,11 +482,16 @@ public class MainActivity extends FlutterActivity {
-         return map;
-     }
- 
-+    private ThemedAppBanner themedBanners;
-+
-     private byte[] getApplicationBanner(String packageName) {
-         byte[] imageBytes = new byte[0];
- 
-         PackageManager packageManager = getPackageManager();
-         try {
-+            if ("local.minipc.arc".equals(getPackageName())) {
-+                return themedBanners.render(packageName);
-+            }
-             ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
-             // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
-             // only; getActivityBanner falls back to the application banner when the activity has none.
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/ThemedAppBanner.java b/android/app/src/main/java/com/leanbitlab/ltvL/ThemedAppBanner.java
 new file mode 100644
 index 0000000..e3d620e
@@ -1922,12 +1893,51 @@ index 7159346..7d1280a 100644
            // Reset after a short delay so it looks normal when user returns
            Future.delayed(const Duration(milliseconds: 500), () {
              if (mounted) {
+diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
+index a3c4198..c351c15 100644
+--- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
++++ b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
+@@ -172,6 +172,7 @@ public class MainActivity extends FlutterActivity {
+     @Override
+     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
+         super.configureFlutterEngine(flutterEngine);
++        themedBanners = new ThemedAppBanner(getApplicationContext());
+ 
+         BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
+ 
+@@ -201,6 +202,9 @@ public class MainActivity extends FlutterActivity {
+                 case "applicationExists" -> result.success(applicationExists(call.arguments()));
+                 case "launchActivityFromAction" -> result.success(launchActivityFromAction(call.arguments()));
+                 case "launchApp" -> result.success(launchApp(call.arguments()));
++                case "customizeIcon" -> result.success(tryStartActivity(
++                        new Intent(this, IconMatchActivity.class)
++                                .putExtra(IconMatchActivity.EXTRA_PACKAGE, (String) call.arguments())));
+                 case "openSettings" -> result.success(openSettings());
+                 case "installApk" -> result.success(installApk(call.arguments()));
+                 case "getPrimaryAbi" -> result.success(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : null);
+@@ -481,11 +485,16 @@ public class MainActivity extends FlutterActivity {
+         return map;
+     }
+ 
++    private ThemedAppBanner themedBanners;
++
+     private byte[] getApplicationBanner(String packageName) {
+         byte[] imageBytes = new byte[0];
+ 
+         PackageManager packageManager = getPackageManager();
+         try {
++            if ("local.minipc.arc".equals(getPackageName())) {
++                return themedBanners.render(packageName);
++            }
+             ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
+             // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
+             // only; getActivityBanner falls back to the application banner when the activity has none.
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/IconMatchActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/IconMatchActivity.java
 new file mode 100644
-index 0000000..d8322db
+index 0000000..da7d927
 --- /dev/null
 +++ b/android/app/src/main/java/com/leanbitlab/ltvL/IconMatchActivity.java
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,322 @@
 +package com.omeda.arc;
 +
 +import android.app.Activity;
@@ -1936,7 +1946,10 @@ index 0000000..d8322db
 +import android.content.SharedPreferences;
 +import android.content.pm.PackageManager;
 +import android.content.pm.ResolveInfo;
++import android.graphics.Bitmap;
 +import android.graphics.BitmapFactory;
++import android.graphics.Canvas;
++import android.graphics.drawable.Drawable;
 +import android.net.Uri;
 +import android.os.Bundle;
 +import android.util.Base64;
@@ -1947,7 +1960,11 @@ index 0000000..d8322db
 +import android.webkit.WebResourceRequest;
 +import android.webkit.WebView;
 +import android.webkit.WebViewClient;
++import android.widget.Toast;
 +
++import org.json.JSONObject;
++
++import java.io.ByteArrayOutputStream;
 +import java.io.File;
 +import java.io.FileOutputStream;
 +import java.io.IOException;
@@ -1959,6 +1976,7 @@ index 0000000..d8322db
 +import java.util.UUID;
 +
 +public final class IconMatchActivity extends Activity {
++    static final String EXTRA_PACKAGE = "com.omeda.arc.icon_match.PACKAGE";
 +    private static final String HOST = "arc-icon-match.vartest-labo-6408.chatgpt.site";
 +    private static final Uri SITE = Uri.parse("https://" + HOST + "/");
 +    private static final String PNG_URL_PREFIX = "data:image/png;base64,";
@@ -1971,10 +1989,19 @@ index 0000000..d8322db
 +    private ValueCallback<Uri[]> imagePicker;
 +    private byte[] pendingDownload;
 +    private AlertDialog appPicker;
++    private String targetPackage;
++    private String targetLabel;
++    private String iconInput;
 +
 +    @Override
 +    protected void onCreate(Bundle state) {
 +        super.onCreate(state);
++        targetPackage = getIntent().getStringExtra(EXTRA_PACKAGE);
++        if (targetPackage != null && !loadAppIcon()) {
++            Toast.makeText(this, "Could not open this app icon.", Toast.LENGTH_LONG).show();
++            finish();
++            return;
++        }
 +        web = new WebView(this);
 +        web.setBackgroundColor(0xff10161e);
 +        web.getSettings().setJavaScriptEnabled(true);
@@ -2003,7 +2030,8 @@ index 0000000..d8322db
 +                        if (port == bridge) handleMessage(message.getData());
 +                    }
 +                });
-+                view.postWebMessage(new WebMessage("arc-icon-match:ready", new WebMessagePort[]{ports[1]}), SITE);
++                String mode = targetPackage == null ? "arc-icon-match:ready" : "arc-icon-match:targeted";
++                view.postWebMessage(new WebMessage(mode, new WebMessagePort[]{ports[1]}), SITE);
 +            }
 +        });
 +        web.setWebChromeClient(new WebChromeClient() {
@@ -2030,8 +2058,41 @@ index 0000000..d8322db
 +                && (uri.getPort() == -1 || uri.getPort() == 443);
 +    }
 +
++    private boolean loadAppIcon() {
++        PackageManager packages = getPackageManager();
++        try {
++            var app = packages.getApplicationInfo(targetPackage, 0);
++            targetLabel = app.loadLabel(packages).toString();
++            Drawable drawable = app.loadIcon(packages);
++            int width = Math.max(1, drawable.getIntrinsicWidth());
++            int height = Math.max(1, drawable.getIntrinsicHeight());
++            float scale = 192f / Math.max(width, height);
++            int scaledWidth = Math.max(1, Math.round(width * scale));
++            int scaledHeight = Math.max(1, Math.round(height * scale));
++            Bitmap bitmap = Bitmap.createBitmap(scaledWidth, scaledHeight, Bitmap.Config.ARGB_8888);
++            try {
++                drawable.setBounds(0, 0, scaledWidth, scaledHeight);
++                drawable.draw(new Canvas(bitmap));
++                ByteArrayOutputStream png = new ByteArrayOutputStream();
++                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, png)) return false;
++                iconInput = new JSONObject(Map.of(
++                        "name", targetLabel,
++                        "image", Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP))).toString();
++                return true;
++            } finally {
++                bitmap.recycle();
++            }
++        } catch (PackageManager.NameNotFoundException e) {
++            return false;
++        }
++    }
++
 +    private void handleMessage(String message) {
 +        if (message == null || message.length() > MAX_PNG_BYTES * 4 / 3 + 256) return;
++        if ("request-icon".equals(message) && iconInput != null) {
++            reply("prefill", iconInput);
++            return;
++        }
 +        String[] fields = message.split("\\|", 3);
 +        if (fields.length != 3 || !fields[2].startsWith(PNG_URL_PREFIX)) {
 +            reply("error", "Arc could not read this banner.");
@@ -2054,7 +2115,14 @@ index 0000000..d8322db
 +        }
 +
 +        switch (fields[0]) {
-+            case "apply" -> chooseApp(png);
++            case "apply" -> {
++                if (targetPackage == null) {
++                    chooseApp(png);
++                } else if (applyBanner(targetPackage, targetLabel, png)) {
++                    Toast.makeText(this, "Banner applied to " + targetLabel + ".", Toast.LENGTH_SHORT).show();
++                    finish();
++                }
++            }
 +            case "save" -> {
 +                if (pendingDownload != null) return;
 +                pendingDownload = png;
@@ -2111,7 +2179,7 @@ index 0000000..d8322db
 +        appPicker.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
 +    }
 +
-+    private void applyBanner(String packageName, String label, byte[] png) {
++    private boolean applyBanner(String packageName, String label, byte[] png) {
 +        File folder = new File(getFilesDir(), "icon-match-banners");
 +        File banner = null;
 +        try {
@@ -2134,9 +2202,11 @@ index 0000000..d8322db
 +                if (folder.equals(oldBanner.getParentFile())) oldBanner.delete();
 +            }
 +            reply("apply", "Banner applied to " + label.replace('|', ' ') + ".");
++            return true;
 +        } catch (IOException error) {
 +            if (banner != null) banner.delete();
 +            reply("error", "Arc could not save the banner.");
++            return false;
 +        }
 +    }
 +
@@ -2186,7 +2256,52 @@ index 0000000..d8322db
 +        if (imagePicker != null) imagePicker.onReceiveValue(null);
 +        if (appPicker != null) appPicker.dismiss();
 +        closeBridge();
-+        web.destroy();
++        if (web != null) web.destroy();
 +        super.onDestroy();
 +    }
 +}
+diff --git a/lib/flauncher_channel.dart b/lib/flauncher_channel.dart
+index f7d3afa..be49325 100644
+--- a/lib/flauncher_channel.dart
++++ b/lib/flauncher_channel.dart
+@@ -82,6 +82,9 @@ class FLauncherChannel {
+ 
+   Future<void> launchApp(String packageName) async => await _methodChannel.invokeMethod('launchApp', packageName);
+ 
++  Future<bool> customizeIcon(String packageName) async =>
++      await _methodChannel.invokeMethod<bool>('customizeIcon', packageName) ?? false;
++
+   Future<void> openSettings() async => await _methodChannel.invokeMethod('openSettings');
+ 
+   Future<void> openAppInfo(String packageName) async => await _methodChannel.invokeMethod('openAppInfo', packageName);
+diff --git a/lib/widgets/application_info_panel.dart b/lib/widgets/application_info_panel.dart
+index 6b4d3c7..b812572 100644
+--- a/lib/widgets/application_info_panel.dart
++++ b/lib/widgets/application_info_panel.dart
+@@ -207,6 +207,26 @@ class _ApplicationInfoPanelState extends State<ApplicationInfoPanel>
+                        },
+                      ),
+                    const Divider(),
++                   TextButton(
++                     onPressed: () async {
++                       final opened = await FLauncherChannel().customizeIcon(widget.application.packageName);
++                       if (!context.mounted) return;
++                       if (opened) {
++                         Navigator.of(context).pop(ApplicationInfoPanelResult.none);
++                       } else {
++                         ScaffoldMessenger.of(context).showSnackBar(
++                           const SnackBar(content: Text('Could not open Arc Icon Match.')),
++                         );
++                       }
++                     },
++                     child: Row(
++                       children: [
++                         const Icon(Icons.auto_fix_high),
++                         const SizedBox(width: 8),
++                         Flexible(child: Text('Customize Icon', style: Theme.of(context).textTheme.bodyMedium)),
++                       ],
++                     ),
++                   ),
+                    FutureBuilder<bool>(
+                      future: _hasCustomBannerFuture,
+                      builder: (context, snapshot) {
