@@ -21,7 +21,9 @@ This directory is the shared handoff between the mini PC work and the **Build An
 
 On the Lenovo mini PC, the owner activated Arc 4144’s own tile and confirmed that it opened Arc settings. All 44 custom icon assignments survived the update. With Arc 4145 and Arc Icon Match shortcut v2, the owner applied a banner from the hosted converter to a temporary app. On returning Home, Arc displayed the chosen tile. The owner removed the test app and banner and confirmed all 44 existing custom banners remained.
 
-The final installer must include `d3b2a9fa262bed93281ea88763a90bea72136b37` or a descendant. Verify Arc 4145 and the shortcut’s signature permission after reboot before publishing its ISO link.
+On the Lenovo mini PC, the owner verified that long-pressing a tile and choosing **Customize Icon** opened Arc Icon Match with the installed app’s icon and name. Applying the design saved the banner for the source app, returned to Arc and refreshed that exact tile. The standalone shortcut remains compatible.
+
+The final installer must include `c4501a66f1529dd7aa011a1f4193919265c94379` or a descendant. Verify Arc 4146 and the shortcut’s signature permission after reboot before publishing its ISO link.
 
 A multi-install fixture verifies that the TV icon follows the installer-generated default ID even when a different installation sorts first. The recovery submenu includes an explicit original text menu. The easy SSD installer uses UEFI. BIOS USB boot keeps the upstream BIOS modules and live/installer menu; the build does not copy EFI modules into a BIOS loader.
 
