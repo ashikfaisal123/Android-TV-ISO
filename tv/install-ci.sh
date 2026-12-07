@@ -216,6 +216,6 @@ grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial
 grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -F 'TVTEST Arc versionCode=4146' evidence/installed-reboot-serial.txt
 grep -F 'local.minipc.arciconmatch' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
-grep -F 'local.minipc.arc.permission.OPEN_ICON_MATCH: granted=true' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc wallpaper rotation service active' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
