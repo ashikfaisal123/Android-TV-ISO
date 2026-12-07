@@ -200,7 +200,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         # Android 17 no longer includes every per-user signature grant in the
         # stable part of dumpsys package output. Ask Package Manager directly
         # so CI checks the effective permission instead of its text format.
-        icon_match_permission=$(cmd package check-permission \
+        icon_match_permission=$(pm check-permission \
             local.minipc.arc.permission.OPEN_ICON_MATCH local.minipc.arciconmatch "$user")
         echo "TVTEST Arc Icon Match signature permission=$icon_match_permission"
         [ "$icon_match_permission" = granted ] || echo 'TVTEST Arc Icon Match signature permission denied'
