@@ -91,6 +91,13 @@ test -s "$mountdir/system/etc/init/tv-setup.rc"
     done
     printf '%s\n' 'ea_set /system/vendor/etc/media_codecs.xml security.selinux "u:object_r:vendor_configs_file:s0"'
 ) > labels.txt
+# Record whether this mounted candidate can serve as the unrooted payload.
+# An image passing this static check still needs separate installed guest tests.
+if sudo python3 ../tv/check-unrooted-system.py "$mountdir" > ../evidence/unrooted-preflight.txt 2>&1; then
+    echo "Static preflight passed" >> ../evidence/unrooted-preflight.txt
+else
+    echo "Ineligible for unrooted boot" >> ../evidence/unrooted-preflight.txt
+fi
 sudo umount "$mountdir"
 sudo debugfs -w -f labels.txt system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
