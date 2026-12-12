@@ -94,3 +94,17 @@ index 7af0e44..793bdba 100644
    <project path="packages/apps/PcNetwork" name="android_packages_apps_PcNetwork" remote="pc" revision="lineage-24.0" />
    <project path="packages/apps/PcClipboard" name="android_packages_apps_PcClipboard" remote="pc" revision="lineage-24.0" />
    <project path="packages/apps/PcLogin" name="android_packages_apps_PcLogin" remote="pc" revision="lineage-24.0" />
+diff --git a/patches/apply.sh b/patches/apply.sh
+index b77c871..59912f1 100755
+--- a/patches/apply.sh
++++ b/patches/apply.sh
+@@ -11,7 +11,8 @@ find . -name '*.patch' -printf '%h\n' | sort -u | while read -r dir; do
+ 	project=${dir#./}
+ 	for patch in "$HERE/$project"/*.patch; do
+ 		subject=$(sed -n 's/^Subject: \(\[PATCH[^]]*\] \)\?//p' "$patch" | head -1)
+-		if git -C "$TOP/$project" log --format=%s -200 | grep -qxF -- "$subject"; then
++		if git -C "$TOP/$project" log --format=%s -200 | grep -qxF -- "$subject" ||
++		   git -C "$TOP/$project" apply --reverse --check "$patch" 2>/dev/null; then
+ 			echo "$project: already has \"$subject\""
+ 			continue
+ 		fi
