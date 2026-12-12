@@ -43,5 +43,12 @@ grep -qx 'OK' "$reply" || exit 1
     exit 1
 }
 echo TVINSTALL_GRUB_THEME_OK
+if [ -s /system/etc/tv-apks/dual-boot/payload/SHA256SUMS ]; then
+    /system/bin/sh /system/etc/tv-apks/dual-boot/install-unrooted.sh sda2 sda1 || {
+        echo TVINSTALL_FAILED unrooted payload installation
+        exit 1
+    }
+    echo TVINSTALL_DUAL_BOOT_OK
+fi
 sync
 echo TVINSTALL_OK

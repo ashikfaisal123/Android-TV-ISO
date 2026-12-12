@@ -2,7 +2,7 @@
 set -euo pipefail
 image=Android-TV-Intel-Installer.iso
 disk=work/ci-disk.raw
-truncate -s 24G "$disk"
+truncate -s "${TV_TEST_DISK_SIZE:-24G}" "$disk"
 # Default to exercising the actual installer on a disposable, preformatted SSD.
 # The separate UI mode also covers destructive GPT preparation via the wizard.
 install_mode=${TV_INSTALL_MODE:-service}
@@ -189,6 +189,23 @@ mdir -i "$esp" ::/EFI/LineageOS/grub.cfg.before-arc-theme
 grep -Fx 'set timeout=15' work/installed-grub.cfg
 grep -E '^submenu "More boot options" --class arc-more --hotkey=m ' work/installed-grub.cfg
 grep -E 'linux[[:space:]].*pc.src=AndroidTV .*pc.id=' work/installed-grub.cfg
+if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
+    grep -Fx 'TVINSTALL_DUAL_BOOT_OK' evidence/install-serial.txt
+    grep -E '^menuentry "Android TV \(Unrooted\)" .*--id lineage-[0-9a-f]{16}' work/installed-grub.cfg
+    grep -E 'linux[[:space:]].*androidboot.selinux=enforcing .*pc.src=AndroidTV-Unrooted .*pc.id=' work/installed-grub.cfg
+    mcopy -i "$esp" ::/EFI/LineageOS/grub.cfg.before-unrooted work/before-unrooted.cfg
+    python3 - <<'PY'
+from pathlib import Path
+import re
+
+original = Path("work/before-unrooted.cfg").read_text()
+installed = Path("work/installed-grub.cfg").read_text()
+entry = r'\nmenuentry "Android TV \(Unrooted\)"[^\n]*\{\n(?:    [^\n]+\n)+\}\n'
+previous, count = re.subn(entry, "", installed)
+if count != 1 or previous != original:
+    raise SystemExit("The dual-boot menu altered the rooted or recovery configuration")
+PY
+fi
 bash tv/check-installed-grub.sh "$disk"
 sed -E '/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet$//; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/$/ loglevel=6 androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200/' work/installed-grub.cfg > work/test-grub.cfg
 mcopy -o -i "$esp" work/test-grub.cfg ::/EFI/LineageOS/grub.cfg
@@ -219,3 +236,6 @@ grep -F 'local.minipc.arciconmatch' evidence/installed-reboot-serial.txt | grep 
 grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
+if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
+    bash tv/capture-unrooted-boot.sh "$disk" "$esp"
+fi

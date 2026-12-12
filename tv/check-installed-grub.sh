@@ -13,6 +13,7 @@ qemu-system-x86_64 "${accel[@]}" -machine q35 -m 768 -display none -nic none \
     -monitor unix:work/grub-test.sock,server=on,wait=off -daemonize -pidfile work/grub-test.pid
 trap 'kill "$(cat work/grub-test.pid)" 2>/dev/null || true' EXIT
 python3 - <<'PY'
+import os
 import pathlib
 import socket
 import time
@@ -62,6 +63,9 @@ with socket.socket(socket.AF_UNIX) as monitor:
     print("Installed graphical GRUB countdown detected", flush=True)
     monitor.sendall(b"sendkey down\n")
     time.sleep(0.5)
+    if os.environ.get("TV_EXPECT_DUAL_BOOT") == "1":
+        monitor.sendall(b"sendkey down\n")
+        time.sleep(0.5)
     monitor.sendall(b"sendkey ret\n")
     for _ in range(25):
         frame = screenshot("recovery")
@@ -69,7 +73,7 @@ with socket.socket(socket.AF_UNIX) as monitor:
             break
         time.sleep(0.5)
     else:
-        raise SystemExit("Down + Enter did not open the installed recovery submenu")
-    print("Down + Enter opened the installed graphical recovery submenu", flush=True)
+        raise SystemExit("Keyboard navigation did not open the installed recovery submenu")
+    print("Keyboard navigation opened the installed graphical recovery submenu", flush=True)
     monitor.sendall(b"quit\n")
 PY
