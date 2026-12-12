@@ -27,3 +27,13 @@ jobs:
         run: python3 tools/dual-boot/test-preflight.py
       - name: Verify staged payload checksums and rollback
         run: python3 tools/dual-boot/test-provision.py
+      - name: Verify the production device-tree patch
+        run: |
+          tree="$RUNNER_TEMP/lineage-pc-production"
+          git init --quiet "$tree"
+          git -C "$tree" fetch --depth=1 https://github.com/mateusseiboth/android_device_pc_x86_64.git 135e323829800da2287a115ebb9fe9d40f9ad05a
+          git -C "$tree" checkout --quiet --detach FETCH_HEAD
+          git -C "$tree" apply "$GITHUB_WORKSPACE/tools/dual-boot/lineage-pc-production.patch"
+          ! grep -q 'PcRoot' "$tree/device.mk" "$tree/BoardConfig.mk" "$tree/local_manifest.xml"
+          cd "$tree/iso"
+          python3 -m unittest test_build_iso

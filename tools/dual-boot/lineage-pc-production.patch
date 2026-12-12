@@ -1,0 +1,96 @@
+diff --git a/AndroidProducts.mk b/AndroidProducts.mk
+index 6d6c6cb..94d2a31 100644
+--- a/AndroidProducts.mk
++++ b/AndroidProducts.mk
+@@ -2,4 +2,4 @@ PRODUCT_MAKEFILES := \
+     $(LOCAL_DIR)/lineage_pc_x86_64.mk
+ 
+ COMMON_LUNCH_CHOICES := \
+-    lineage_pc_x86_64-userdebug
++    lineage_pc_x86_64-user
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index eb5f062..1441d34 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -60,7 +60,6 @@ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcTerminal/containerd/sepolicy
+ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcDisks/daemon/sepolicy/private
+ # Ad blocking and root access: their domains and file contexts.
+ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcAdBlock/daemon/sepolicy/private
+-SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcRoot/daemon/sepolicy/private
+ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += packages/apps/PcNetwork/sepolicy/private
+ # Platform-side policy of our own system_ext pieces (the boot log runs as bootanim; Settings sets the
+ # power properties). Public: types vendor policy also names (the Power HAL reads those properties).
+diff --git a/device.mk b/device.mk
+index cd16fab..98cde49 100644
+--- a/device.mk
++++ b/device.mk
+@@ -285,11 +285,8 @@ PRODUCT_PACKAGES += \
+     PcRemote
+ 
+ # Ad blocking (packages/apps/PcAdBlock: block lists the person adds, hosts file bound over /system/etc/hosts)
+-# and root access (packages/apps/PcRoot: the root manager, pc-rootd and su; off until switched on in
+-# Settings > System > Root access). Their interface is in Settings.
+ PRODUCT_PACKAGES += \
+-    PcAdBlock \
+-    PcRoot
++    PcAdBlock
+ # Network manager (packages/apps/PcNetwork): per-app blocks, bandwidth limits and the connection monitor, in
+ # Settings > Network & internet and each app's info page.
+ PRODUCT_PACKAGES += \
+diff --git a/iso/build_iso.py b/iso/build_iso.py
+index 055092e..16a8bde 100644
+--- a/iso/build_iso.py
++++ b/iso/build_iso.py
+@@ -65,10 +65,10 @@ BIOS_ELTORITO = 'boot/grub/i386-pc/eltorito.img'
+ BIOS_HYBRID_MBR = BIOS_GRUB_LIB / 'boot_hybrid.img'
+ SPARSE_MAGIC = bytes.fromhex('3aff26ed')
+ 
+-# Arguments every boot needs; androidboot.selinux=permissive until the vendor policy is complete.
++# The production candidate boots with SELinux enforcing.
+ # printk.devkmsg=on: init and apexd log to the kernel before logd runs, and the rate limit dropped the
+ # lines that said why a boot stopped.
+-BASE_CMDLINE = ('androidboot.hardware=pc androidboot.selinux=permissive firmware_class.path=/vendor/firmware '
++BASE_CMDLINE = ('androidboot.hardware=pc androidboot.selinux=enforcing firmware_class.path=/vendor/firmware '
+                 'console=tty0 loglevel=4 printk.devkmsg=on')
+ 
+ # (title, extra kernel arguments)
+diff --git a/iso/run_vm.sh b/iso/run_vm.sh
+index 96602e6..294a395 100755
+--- a/iso/run_vm.sh
++++ b/iso/run_vm.sh
+@@ -51,7 +51,7 @@ if [ "$DIRECT" = 1 ]; then
+ 		-extract /lineage/initrd.img "$DIR/initrd.img" >/dev/null 2>&1
+ 	chmod u+w "$DIR/kernel" "$DIR/initrd.img"
+ 	ARGS+=(-kernel "$DIR/kernel" -initrd "$DIR/initrd.img" -append "androidboot.hardware=pc \
+-androidboot.selinux=permissive firmware_class.path=/vendor/firmware console=ttyS0,115200 console=tty0 \
++androidboot.selinux=enforcing firmware_class.path=/vendor/firmware console=ttyS0,115200 console=tty0 \
+ pc.src=lineage pc.live=1 pc.id=live")
+ 	BIOS=1
+ fi
+diff --git a/iso/test_build_iso.py b/iso/test_build_iso.py
+index 2289dee..503f449 100644
+--- a/iso/test_build_iso.py
++++ b/iso/test_build_iso.py
+@@ -22,8 +22,8 @@ class KernelCmdlineTest(unittest.TestCase):
+                     "pc.live=1"):
+             self.assertIn(arg, cmdline.split())
+ 
+-    def test_selinux_is_permissive_while_the_policy_is_brought_up(self):
+-        self.assertIn("androidboot.selinux=permissive", kernel_cmdline("lineage", "").split())
++    def test_production_candidate_requires_enforcing_selinux(self):
++        self.assertIn("androidboot.selinux=enforcing", kernel_cmdline("lineage", "").split())
+ 
+ 
+ class GrubCfgTest(unittest.TestCase):
+diff --git a/local_manifest.xml b/local_manifest.xml
+index 7af0e44..793bdba 100644
+--- a/local_manifest.xml
++++ b/local_manifest.xml
+@@ -43,7 +43,6 @@
+   <project path="packages/apps/PcPrint" name="android_packages_apps_PcPrint" remote="pc" revision="lineage-24.0" />
+   <project path="packages/apps/PcDisks" name="android_packages_apps_PcDisks" remote="pc" revision="lineage-24.0" />
+   <project path="packages/apps/PcAdBlock" name="android_packages_apps_PcAdBlock" remote="pc" revision="lineage-24.0" />
+-  <project path="packages/apps/PcRoot" name="android_packages_apps_PcRoot" remote="pc" revision="lineage-24.0" />
+   <project path="packages/apps/PcNetwork" name="android_packages_apps_PcNetwork" remote="pc" revision="lineage-24.0" />
+   <project path="packages/apps/PcClipboard" name="android_packages_apps_PcClipboard" remote="pc" revision="lineage-24.0" />
+   <project path="packages/apps/PcLogin" name="android_packages_apps_PcLogin" remote="pc" revision="lineage-24.0" />
