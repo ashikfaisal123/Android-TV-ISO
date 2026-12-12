@@ -25,3 +25,12 @@ The current candidate workflow installs a single PC payload. The dual-boot fixtu
 Before identifying an artifact as the final ISO, boot both installed entries with the USB detached and confirm that each uses its own data. Run `tests/check-intel.ps1` with `-ExpectedMode Rooted` or `-ExpectedMode Unrooted` against the corresponding freshly installed boot. Repeat after a second boot. Exercise Arc Home, widgets, wallpaper, icon customization and the original recovery entry. Install the original AK47Sports APK on the installed unrooted mode and record app launch, catalog availability and playback separately. Record additional streaming and integrity-sensitive apps by exact package and version.
 
 Android's [Play Integrity verdicts](https://developer.android.com/google/play/integrity/verdicts) include device and app integrity signals in addition to observed root state. Test each required app on the installed unrooted system.
+
+
+## CI checkpoint at 2186b270
+
+GitHub Actions run 48963392903 completed the existing **single-payload** installer workflow. In a virtual machine it built the hybrid ISO, checked the boot catalog and firmware starts, installed to a disposable disk, and completed two boots with the ISO detached. This remains an intermediate candidate and does not demonstrate an installed rooted/unrooted pair.
+
+Run 48963392835 separately passed the dual-install layout fixture and production-unrooted preflight tests. The fixture verifies distinct `pc-init` system, userdata and metadata paths and rejects incomplete or root-bearing unrooted image layouts; it does not supply or boot the missing production Android 17 PC payload.
+
+Both results are CI/virtual evidence. No new Lenovo dual installation, installed unrooted root-state check, AK47Sports validation on Android 17 PC, or playback result was produced. The single-payload ISO artifact is therefore not a final release and its download is intentionally not promoted here.
