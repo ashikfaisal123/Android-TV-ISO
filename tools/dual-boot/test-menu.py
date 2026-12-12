@@ -49,14 +49,15 @@ submenu "Original recovery" {{
         assert paths["metadata"] == f"{folder}/metadata"
     assert "androidboot.selinux=enforcing" in kernels[1][2].split()
     assert "androidboot.selinux=permissive" not in kernels[1][2].split()
-    original.write_text(original.read_text().replace(
+    original.write_text('set theme="$prefix/theme/theme.txt"\n' + original.read_text().replace(
         'submenu "Original recovery"', 'submenu "More boot options" --class arc-more --hotkey=m'
     ))
     themed = render()
     themed.check_returncode()
     assert themed.stdout.index('menuentry "My existing TV"') < themed.stdout.index('menuentry "Android TV (Unrooted)"')
     assert themed.stdout.index('menuentry "Android TV (Unrooted)"') < themed.stdout.index('submenu "More boot options"')
-    assert '--class arc-fullscreen' in themed.stdout
+    assert '--class arc-fullscreen --hotkey=u' in themed.stdout
+    assert 'set theme="$prefix/theme/theme-dual.txt"' in themed.stdout
     assert '    menuentry "Firmware" { fwsetup }' in themed.stdout
     for name in ("install-" + ids[1] + ".id", "initrd.img", "system.img", "kernel"):
         payload = disk / folders[1] / name
