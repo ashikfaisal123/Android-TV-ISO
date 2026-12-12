@@ -25,3 +25,5 @@ jobs:
         run: python3 tools/dual-boot/test-menu.py "$RUNNER_TEMP/pc-init"
       - name: Verify the unrooted image preflight
         run: python3 tools/dual-boot/test-preflight.py
+      - name: Verify staged payload checksums and rollback
+        run: python3 tools/dual-boot/test-provision.py

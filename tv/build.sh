@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
+    TV_UNROOTED_PAYLOAD=$(realpath -e "$TV_UNROOTED_PAYLOAD")
+fi
 mkdir -p work/apks evidence
 cd work
 url=https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1530.iso
@@ -9,7 +12,13 @@ xorriso -osirrox on -indev base.iso -extract /lineage/system.img system.img
 mountdir=$(mktemp -d)
 trap 'if mountpoint -q "$mountdir"; then sudo umount "$mountdir"; fi; rmdir "$mountdir"' EXIT
 chmod u+w system.img
-truncate -s +1600M system.img
+extra_bytes=$((1600 * 1024 * 1024))
+if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
+    for file in kernel initrd.img system.img; do
+        extra_bytes=$((extra_bytes + $(stat -c %s "$TV_UNROOTED_PAYLOAD/$file")))
+    done
+fi
+truncate -s "+$extra_bytes" system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
 sudo resize2fs system.img
 sudo mount -o loop system.img "$mountdir"
@@ -77,6 +86,10 @@ python3 ../tv/monet-theme.py > monet-theme.pb
 sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
+if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
+    bash ../tv/stage-unrooted-payload.sh "$TV_UNROOTED_PAYLOAD" "$profile" "$target/dual-boot" |
+        tee ../evidence/unrooted-staging.txt
+fi
 printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null
 test -s "$mountdir/system/etc/init/tv-setup.rc"
 (

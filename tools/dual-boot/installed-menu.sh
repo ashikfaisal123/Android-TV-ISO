@@ -24,15 +24,31 @@ installation_id() {
 rooted=$(installation_id AndroidTV)
 unrooted=$(installation_id AndroidTV-Unrooted)
 [ "$rooted" != "$unrooted" ] || exit 1
-# Copy the installed menu verbatim, including defaults, graphics and recovery.
-# Only the second system gets a generated entry. Write stdout to a new file.
+# Keep the existing default, graphics, and recovery. The graphical menu places
+# Unrooted beside the main target, ahead of More boot options.
 if grep -Fq "pc.src=AndroidTV-Unrooted " "$original"; then exit 1; fi
-cat "$original"
-cat <<GRUB
+unrooted_entry() {
+    cat <<GRUB
 
-menuentry "Android TV (Unrooted)" --id lineage-$unrooted {
+menuentry "Android TV (Unrooted)" --class arc-fullscreen --id lineage-$unrooted {
     search --no-floppy --set=root --file /AndroidTV-Unrooted/install-$unrooted.id
     linux /AndroidTV-Unrooted/kernel androidboot.hardware=pc androidboot.selinux=enforcing firmware_class.path=/vendor/firmware console=tty0 loglevel=4 printk.devkmsg=on pc.src=AndroidTV-Unrooted pc.id=$unrooted quiet
     initrd /AndroidTV-Unrooted/initrd.img
 }
 GRUB
+}
+if grep -q '^submenu "More boot options" --class arc-more ' "$original"; then
+    added=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in 'submenu "More boot options" --class arc-more '*)
+            if [ "$added" = 0 ]; then
+                unrooted_entry
+                added=1
+            fi;;
+        esac
+        printf '%s\n' "$line"
+    done < "$original"
+else
+    cat "$original"
+    unrooted_entry
+fi

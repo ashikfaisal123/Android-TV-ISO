@@ -33,6 +33,14 @@ esac
 case "$info" in *'secure_boot=1 '*'mok_enrolled=0 '*)
     message 'Turn Secure Boot off in the firmware settings, then boot this USB again.'; exit 1;;
 esac
+dual=0
+if [ -s /system/etc/tv-apks/dual-boot/payload/SHA256SUMS ]; then
+    dual=1
+    case "$info" in *'secure_boot=1 '*)
+        message 'Turn Secure Boot off before installing both Android TV profiles.'
+        exit 1;;
+    esac
+fi
 
 parts=$(request LIST 10)
 targets=
@@ -52,6 +60,7 @@ while IFS= read -r part; do
     [ "$disk" != "$source" ] && [ "$disk" != "$source_disk" ] || continue
     [ "$(cat "/sys/class/block/$disk/removable")" = 0 ] || continue
     case "$(readlink -f "/sys/class/block/$disk")" in */usb[0-9]*/*) continue;; esac
+    [ "$dual" = 0 ] || [ "$fs" = ext4 ] || continue
     case "$fs" in
         ext4|btrfs|f2fs) data='data=folder data_size=0';;
         ntfs|exfat) data='data=image data_size=8589934592';;
@@ -168,6 +177,15 @@ if grep -qx OK "$reply"; then
                 trace 'TVINSTALL GRUB uses the upstream menu because theme installation did not complete'
             fi;;
     esac
+    if [ "$dual" = 1 ]; then
+        message 'Copying the separate unrooted Android TV system… Keep the USB connected.'
+        if ! /system/bin/sh /system/etc/tv-apks/dual-boot/install-unrooted.sh "$name" "$esp"; then
+            message 'The rooted system was installed. The separate unrooted profile could not be added.'
+            trace 'TVINSTALL_FAILED unrooted payload installation'
+            exit 1
+        fi
+        trace TVINSTALL_DUAL_BOOT_OK
+    fi
     sync
     am start -W --windowingMode 1 --user "$user" -n "$component" --ez complete true >/dev/null
     trace TVINSTALL_OK
