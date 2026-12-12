@@ -1677,62 +1677,6 @@ index 59ebbfa..755fdc0 100644
                  semanticLabel: 'Settings',
                  child: const Icon(
                    Icons.settings_outlined,
-diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index 358c130..5619a80 100644
---- a/android/app/src/main/AndroidManifest.xml
-+++ b/android/app/src/main/AndroidManifest.xml
-@@ -42,8 +42,11 @@
- 
-     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
-+    <permission android:name="local.minipc.arc.permission.OPEN_ICON_MATCH"
-+        android:protectionLevel="signature" />
- 
-     <queries>
-+        <package android:name="com.donnnno.arcticons" />
-         <intent>
-             <action android:name="android.intent.action.MAIN" />
-         </intent>
-@@ -63,7 +66,7 @@
-         android:banner="@drawable/banner"
-         android:fullBackupContent="true"
-         android:icon="@mipmap/ic_launcher"
--        android:label="Arc Launcher"
-+        android:label="Arc Launcher TV"
-         android:requestLegacyExternalStorage="true"
-         android:usesCleartextTraffic="true">
-         <!--
-@@ -98,6 +101,11 @@
-             </intent-filter>
-         </activity>
- 
-+        <activity android:name=".IconMatchActivity" android:exported="true"
-+            android:permission="local.minipc.arc.permission.OPEN_ICON_MATCH"
-+            android:screenOrientation="landscape"
-+            android:theme="@android:style/Theme.Material.NoActionBar" />
-+
-         <service
-             android:name=".ClockScreensaverService"
-             android:exported="true"
-@@ -125,5 +133,18 @@
-                 android:name="android.support.FILE_PROVIDER_PATHS"
-                 android:resource="@xml/provider_paths" />
-         </provider>
-+        <service android:name="com.omeda.arc.WidgetMediaListener"
-+            android:exported="false"
-+            android:label="Arc music widget"
-+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-+            <intent-filter>
-+                <action android:name="android.service.notification.NotificationListenerService" />
-+            </intent-filter>
-+        </service>
-+        <activity android:name="com.omeda.arc.WidgetMusicActivity"
-+            android:theme="@android:style/Theme.Material.NoActionBar"
-+            android:exported="false"
-+            android:screenOrientation="landscape"
-+            android:hardwareAccelerated="true" />
-     </application>
- </manifest>
 diff --git a/lib/providers/apps_service.dart b/lib/providers/apps_service.dart
 index 5780e20..ce76666 100644
 --- a/lib/providers/apps_service.dart
@@ -2264,364 +2208,6 @@ index 6b4d3c7..b812572 100644
                     FutureBuilder<bool>(
                       future: _hasCustomBannerFuture,
                       builder: (context, snapshot) {
-diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-index a3c4198..8ad0899 100644
---- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-+++ b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-@@ -164,6 +164,7 @@ public class MainActivity extends FlutterActivity {
- 
-     @Override
-     protected void onDestroy() {
-+        if (widgetStream != null) widgetStream.close();
-         imageExecutor.shutdown();
-         unregisterReceiver(clockChangeReceiver);
-         super.onDestroy();
-@@ -172,6 +173,7 @@ public class MainActivity extends FlutterActivity {
-     @Override
-     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
-         super.configureFlutterEngine(flutterEngine);
-+        themedBanners = new ThemedAppBanner(getApplicationContext());
- 
-         BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
- 
-@@ -201,6 +203,39 @@ public class MainActivity extends FlutterActivity {
-                 case "applicationExists" -> result.success(applicationExists(call.arguments()));
-                 case "launchActivityFromAction" -> result.success(launchActivityFromAction(call.arguments()));
-                 case "launchApp" -> result.success(launchApp(call.arguments()));
-+                case "customizeIcon" -> result.success(tryStartActivity(
-+                        new Intent(this, IconMatchActivity.class)
-+                                .putExtra(IconMatchActivity.EXTRA_PACKAGE, (String) call.arguments())));
-+                case "arcWidgetStats" -> result.success(widgetStats());
-+                case "arcWidgetStream" -> {
-+                    if (widgetStream == null) widgetStream = new WidgetStream(this);
-+                    try {
-+                        widgetStream.load(call.argument("tracks"), call.argument("index"));
-+                        result.success(null);
-+                    } catch (IllegalArgumentException failure) {
-+                        result.error("bad_stream", failure.getMessage(), null);
-+                    }
-+                }
-+                case "arcWidgetStopStream" -> {
-+                    if (widgetStream != null) widgetStream.clear();
-+                    result.success(null);
-+                }
-+                case "arcWidgetMedia" -> {
-+                    if (widgetStream != null && widgetStream.selected()) {
-+                        widgetStream.control(call.arguments());
-+                        result.success(true);
-+                    } else result.success(controlWidgetMedia(call.arguments()));
-+                }
-+                case "arcWidgetMediaState" -> result.success(widgetStream != null && widgetStream.selected()
-+                        ? widgetStream.state() : widgetMediaState());
-+                case "arcWidgetMediaAccess" -> result.success(tryStartActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
-+                case "arcWidgetFullMusic" -> {
-+                    if (widgetStream != null) widgetStream.clear();
-+                    result.success(tryStartActivity(new Intent(this, WidgetMusicActivity.class)
-+                            .putExtra(WidgetMusicActivity.EXTRA_QUERY, (String) call.arguments())));
-+                }
-+                case "arcWidgetOpenMusic" -> result.success(openWidgetMusicApp());
-+                case "arcWidgetPickPhotos" -> pickWidgetPhotos(result);
-                 case "openSettings" -> result.success(openSettings());
-                 case "installApk" -> result.success(installApk(call.arguments()));
-                 case "getPrimaryAbi" -> result.success(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : null);
-@@ -481,11 +516,16 @@ public class MainActivity extends FlutterActivity {
-         return map;
-     }
- 
-+    private ThemedAppBanner themedBanners;
-+
-     private byte[] getApplicationBanner(String packageName) {
-         byte[] imageBytes = new byte[0];
- 
-         PackageManager packageManager = getPackageManager();
-         try {
-+            if ("local.minipc.arc".equals(getPackageName())) {
-+                return themedBanners.render(packageName);
-+            }
-             ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
-             // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
-             // only; getActivityBanner falls back to the application banner when the activity has none.
-@@ -675,6 +715,13 @@ public class MainActivity extends FlutterActivity {
- 
-     @Override
-     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-+        if (requestCode == ARC_WIDGET_PHOTOS && pendingWidgetPhotos != null) {
-+            var result = pendingWidgetPhotos;
-+            pendingWidgetPhotos = null;
-+            if (resultCode == RESULT_OK && data != null) importWidgetPhotos(data, result);
-+            else result.success(null);
-+            return;
-+        }
-         if (requestCode == REQUEST_CODE_FILE_EXPLORER && pendingFileExplorerResult != null) {
-             String uri = resultCode == RESULT_OK && data != null && data.getData() != null
-                     ? data.getData().toString()
-@@ -686,6 +733,266 @@ public class MainActivity extends FlutterActivity {
-         super.onActivityResult(requestCode, resultCode, data);
-     }
- 
-+
-+    private WidgetStream widgetStream;
-+    private long lastWidgetTime, lastWidgetRx, lastWidgetTx, lastWidgetCpu;
-+
-+    private Map<String, Object> widgetStats() {
-+        var result = new HashMap<String, Object>();
-+        var memory = new android.app.ActivityManager.MemoryInfo();
-+        getSystemService(android.app.ActivityManager.class).getMemoryInfo(memory);
-+        if (memory.totalMem > 0) result.put("ram", 1d - (double) memory.availMem / memory.totalMem);
-+        var disk = new android.os.StatFs(getFilesDir().getAbsolutePath());
-+        if (disk.getTotalBytes() > 0) result.put("disk", 1d - (double) disk.getAvailableBytes() / disk.getTotalBytes());
-+        long now = android.os.SystemClock.elapsedRealtime();
-+        long rx = android.net.TrafficStats.getTotalRxBytes();
-+        long tx = android.net.TrafficStats.getTotalTxBytes();
-+        long cpu = android.os.Process.getElapsedCpuTime();
-+        if (lastWidgetTime > 0 && now > lastWidgetTime) {
-+            double elapsed = now - lastWidgetTime;
-+            if (rx >= lastWidgetRx && lastWidgetRx >= 0) result.put("download", (rx - lastWidgetRx) * 1000 / elapsed);
-+            if (tx >= lastWidgetTx && lastWidgetTx >= 0) result.put("upload", (tx - lastWidgetTx) * 1000 / elapsed);
-+            result.put("launcherCpu", Math.min(1d, (cpu - lastWidgetCpu) / elapsed / Runtime.getRuntime().availableProcessors()));
-+        }
-+        lastWidgetTime = now;
-+        lastWidgetRx = rx;
-+        lastWidgetTx = tx;
-+        lastWidgetCpu = cpu;
-+        return result;
-+    }
-+
-+    private static final int ARC_WIDGET_PHOTOS = 4014;
-+    private MethodChannel.Result pendingWidgetPhotos;
-+
-+    private void pickWidgetPhotos(MethodChannel.Result result) {
-+        if (pendingWidgetPhotos != null) {
-+            result.error("picker_busy", "Photo picker is already open", null);
-+            return;
-+        }
-+        var intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
-+                .addCategory(Intent.CATEGORY_OPENABLE)
-+                .setType("image/*")
-+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-+        try {
-+            pendingWidgetPhotos = result;
-+            startActivityForResult(intent, ARC_WIDGET_PHOTOS);
-+        } catch (ActivityNotFoundException failure) {
-+            pendingWidgetPhotos = null;
-+            result.error("no_photo_picker", "Android Files is unavailable", null);
-+        }
-+    }
-+
-+    private void importWidgetPhotos(Intent data, MethodChannel.Result result) {
-+        var selections = new java.util.LinkedHashSet<Uri>();
-+        if (data.getClipData() != null) {
-+            var clip = data.getClipData();
-+            for (int index = 0; index < clip.getItemCount(); index++) {
-+                selections.add(clip.getItemAt(index).getUri());
-+            }
-+        }
-+        if (data.getData() != null) selections.add(data.getData());
-+        imageExecutor.execute(() -> {
-+            var saved = new ArrayList<Map<String, String>>();
-+            var folder = new File(getFilesDir(), "widget-slideshow");
-+            for (Uri uri : selections) {
-+                if (uri == null) continue;
-+                File target = null;
-+                Bitmap picture = null;
-+                try {
-+                    picture = decodeWidgetPhoto(uri);
-+                    if (picture == null) continue;
-+                    if (!folder.isDirectory() && !folder.mkdirs()) {
-+                        throw new IOException("Can't create the slideshow folder");
-+                    }
-+                    target = File.createTempFile("photo-", ".png", folder);
-+                    try (var output = new FileOutputStream(target)) {
-+                        if (!picture.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-+                            throw new IOException("Can't store the photo");
-+                        }
-+                    }
-+                    var photo = new HashMap<String, String>();
-+                    photo.put("path", target.getAbsolutePath());
-+                    photo.put("name", widgetPhotoName(uri));
-+                    saved.add(photo);
-+                } catch (IOException | RuntimeException failure) {
-+                    if (target != null) target.delete();
-+                    android.util.Log.w("ArcWidgets", "Unable to import selected photo", failure);
-+                } finally {
-+                    if (picture != null) picture.recycle();
-+                }
-+            }
-+            var report = new HashMap<String, Object>();
-+            report.put("photos", saved);
-+            report.put("failed", selections.size() - saved.size());
-+            runOnUiThread(() -> result.success(report));
-+        });
-+    }
-+
-+    private Bitmap decodeWidgetPhoto(Uri uri) throws IOException {
-+        final int edge = 1600;
-+        if (Build.VERSION.SDK_INT >= 28) {
-+            return android.graphics.ImageDecoder.decodeBitmap(
-+                    android.graphics.ImageDecoder.createSource(getContentResolver(), uri),
-+                    (decoder, info, source) -> {
-+                        var size = info.getSize();
-+                        int longest = Math.max(size.getHeight(), size.getWidth());
-+                        if (longest > edge) {
-+                            decoder.setTargetSize(Math.max(1, size.getWidth() * edge / longest),
-+                                    Math.max(1, size.getHeight() * edge / longest));
-+                        }
-+                        decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
-+                    });
-+        }
-+        var options = new BitmapFactory.Options();
-+        options.inJustDecodeBounds = true;
-+        try (var input = getContentResolver().openInputStream(uri)) {
-+            BitmapFactory.decodeStream(input, null, options);
-+        }
-+        options.inJustDecodeBounds = false;
-+        options.inSampleSize = 1;
-+        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > edge) {
-+            options.inSampleSize *= 2;
-+        }
-+        try (var input = getContentResolver().openInputStream(uri)) {
-+            return BitmapFactory.decodeStream(input, null, options);
-+        }
-+    }
-+
-+    private String widgetPhotoName(Uri uri) {
-+        try (var cursor = getContentResolver().query(uri,
-+                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getString(0);
-+        } catch (RuntimeException ignored) {
-+            // Display names are optional for document providers.
-+        }
-+        return "Photo";
-+    }
-+
-+    private android.media.session.MediaController widgetMediaController() {
-+        var listener = new ComponentName(this, WidgetMediaListener.class);
-+        try {
-+            var sessions = getSystemService(android.media.session.MediaSessionManager.class)
-+                    .getActiveSessions(listener);
-+            for (var session : sessions) {
-+                var state = session.getPlaybackState();
-+                if (state != null && state.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
-+                    return session;
-+                }
-+            }
-+            for (var session : sessions) {
-+                var state = session.getPlaybackState();
-+                if (state != null && state.getState() == android.media.session.PlaybackState.STATE_PAUSED) {
-+                    return session;
-+                }
-+            }
-+            return sessions.isEmpty() ? null : sessions.get(0);
-+        } catch (SecurityException denied) {
-+            return null;
-+        }
-+    }
-+
-+    private Map<String, Object> widgetMediaState() {
-+        var listener = new ComponentName(this, WidgetMediaListener.class);
-+        boolean enabled = Build.VERSION.SDK_INT >= 27
-+                ? getSystemService(android.app.NotificationManager.class)
-+                        .isNotificationListenerAccessGranted(listener)
-+                : android.provider.Settings.Secure.getString(getContentResolver(),
-+                        "enabled_notification_listeners") != null
-+                        && android.provider.Settings.Secure.getString(getContentResolver(),
-+                                "enabled_notification_listeners").contains(listener.flattenToString());
-+        var controller = enabled ? widgetMediaController() : null;
-+        var result = new HashMap<String, Object>();
-+        result.put("linked", enabled);
-+        result.put("active", controller != null);
-+        if (controller == null) {
-+            result.put("playing", getSystemService(android.media.AudioManager.class).isMusicActive());
-+            return result;
-+        }
-+        var playback = controller.getPlaybackState();
-+        var metadata = controller.getMetadata();
-+        result.put("playing", playback != null
-+                && playback.getState() == android.media.session.PlaybackState.STATE_PLAYING);
-+        if (metadata != null) {
-+            result.put("title", metadata.getString(android.media.MediaMetadata.METADATA_KEY_TITLE));
-+            result.put("artist", metadata.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST));
-+        }
-+        if (playback != null) {
-+            long actions = playback.getActions();
-+            result.put("previous", (actions & android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0);
-+            result.put("next", (actions & android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
-+            if (metadata != null && metadata.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) > 0) {
-+                long duration = metadata.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION);
-+                long position = playback.getPosition();
-+                if (Boolean.TRUE.equals(result.get("playing")) && playback.getLastPositionUpdateTime() > 0) {
-+                    position += (long) ((android.os.SystemClock.elapsedRealtime()
-+                            - playback.getLastPositionUpdateTime()) * playback.getPlaybackSpeed());
-+                }
-+                result.put("progress", Math.min(1.0, Math.max(0.0, (double) position / duration)));
-+            }
-+        }
-+        return result;
-+    }
-+
-+    private boolean controlWidgetMedia(String action) {
-+        var controller = widgetMediaController();
-+        var state = controller == null ? null : controller.getPlaybackState();
-+        if (state != null) {
-+            var controls = controller.getTransportControls();
-+            long actions = state.getActions();
-+            if ("previous".equals(action)
-+                    && (actions & android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0) {
-+                controls.skipToPrevious();
-+                return true;
-+            }
-+            if ("next".equals(action)
-+                    && (actions & android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT) != 0) {
-+                controls.skipToNext();
-+                return true;
-+            }
-+            if ("playPause".equals(action)) {
-+                if (state.getState() == android.media.session.PlaybackState.STATE_PLAYING
-+                        && (actions & android.media.session.PlaybackState.ACTION_PAUSE) != 0) {
-+                    controls.pause();
-+                    return true;
-+                }
-+                if (state.getState() != android.media.session.PlaybackState.STATE_PLAYING
-+                        && (actions & android.media.session.PlaybackState.ACTION_PLAY) != 0) {
-+                    controls.play();
-+                    return true;
-+                }
-+            }
-+        }
-+        int key = switch (action) {
-+            case "previous" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS;
-+            case "next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT;
-+            default -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
-+        };
-+        var audio = getSystemService(android.media.AudioManager.class);
-+        long when = android.os.SystemClock.uptimeMillis();
-+        var down = new android.view.KeyEvent(when, when, android.view.KeyEvent.ACTION_DOWN, key, 0);
-+        var up = android.view.KeyEvent.changeAction(down, android.view.KeyEvent.ACTION_UP);
-+        if (controller != null && controller.dispatchMediaButtonEvent(down)) {
-+            controller.dispatchMediaButtonEvent(up);
-+        } else {
-+            audio.dispatchMediaKeyEvent(down);
-+            audio.dispatchMediaKeyEvent(up);
-+        }
-+        return controller != null || audio.isMusicActive();
-+    }
-+
-+    private boolean openWidgetMusicApp() {
-+        for (var packageName : java.util.Arrays.asList("org.videolan.vlc", "org.oxycblt.auxio",
-+                "org.akanework.gramophone", "com.metrolist.music")) {
-+            var manager = getPackageManager();
-+            var intent = manager.getLeanbackLaunchIntentForPackage(packageName);
-+            if (intent == null) intent = manager.getLaunchIntentForPackage(packageName);
-+            if (intent != null && tryStartActivity(intent)) return true;
-+        }
-+        return tryStartActivity(Intent.makeMainSelectorActivity(
-+                Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC));
-+    }
-+
-+
-     /**
-      * Lists installed Projectivy wallpaper provider plugins (e.g. Aerial Views)
-      * so they can be used as a wallpaper source. The plugin contract:
 diff --git a/lib/flauncher.dart b/lib/flauncher.dart
 index 5b78ce3..0025fb6 100644
 --- a/lib/flauncher.dart
@@ -2739,10 +2325,10 @@ index e1a38e2..d1a8cb7 100644
                    leading: const Icon(Icons.settings_outlined),
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..38818ff
+index 0000000..10a6270
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,2650 @@
+@@ -0,0 +1,2806 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
@@ -2899,11 +2485,11 @@ index 0000000..38818ff
 +  if (await result) _homeWidgets.notifyListeners();
 +}
 +
-+Future<void> _editWidget(
++Future<bool?> _editWidget(
 +  BuildContext context,
 +  SharedPreferences prefs,
 +  String id,
-+) => showDialog<void>(
++) => showDialog<bool>(
 +  context: context,
 +  builder: (context) => StatefulBuilder(
 +    builder: (context, refresh) {
@@ -2993,6 +2579,16 @@ index 0000000..38818ff
 +                'Wide',
 +                'Large',
 +              ]),
++              OutlinedButton(
++                autofocus: true,
++                onPressed: () => Navigator.pop(context, true),
++                child: const Text('Move with D-pad'),
++              ),
++              if (prefs.containsKey('arc_widget_xy_$id'))
++                TextButton(
++                  onPressed: () => save(prefs.remove('arc_widget_xy_$id')),
++                  child: const Text('Reset placement'),
++                ),
 +              if (enabled.length > 1)
 +                _WidgetChoice(
 +                  label: 'Position',
@@ -3058,39 +2654,10 @@ index 0000000..38818ff
 +              ],
 +              if (id == 'music')
 +                choice('Catalog', 'catalog', const [
-+                  'Full songs',
++                  'Audius',
 +                  'Song previews',
 +                  'Independent releases',
 +                ]),
-+              if (id == 'music')
-+                OutlinedButton(
-+                  onPressed: () async {
-+                    final confirmed = await showDialog<bool>(
-+                      context: context,
-+                      builder: (context) => AlertDialog(
-+                        title: const Text('Link Android media sessions'),
-+                        content: const Text(
-+                          'Android uses notification access to let Arc list and control active playback. Arc reads media session details for this widget.',
-+                        ),
-+                        actions: [
-+                          TextButton(
-+                            onPressed: () => Navigator.pop(context, false),
-+                            child: const Text('Cancel'),
-+                          ),
-+                          TextButton(
-+                            onPressed: () => Navigator.pop(context, true),
-+                            child: const Text('Open Android settings'),
-+                          ),
-+                        ],
-+                      ),
-+                    );
-+                    if (confirmed == true)
-+                      await _platform.invokeMethod<bool>(
-+                        'arcWidgetMediaAccess',
-+                      );
-+                  },
-+                  child: const Text('Manage media access'),
-+                ),
 +              if (id == 'weather') ...[
 +                choice('Weather animation', 'animation', const ['On', 'Off']),
 +                choice('Units', 'units', const ['Celsius', 'Fahrenheit']),
@@ -4307,9 +3874,148 @@ index 0000000..38818ff
 +  State<HomeWidgetShelf> createState() => _HomeWidgetShelfState();
 +}
 +
++Future<List<Map<String, String>>> _audiusTracks(String input) async {
++  final data = await _archiveJson(
++    Uri.https('api.audius.co', '/v1/tracks/search', {
++      'query': input,
++      'limit': '28',
++      'app_name': 'ArcLauncher',
++    }),
++  );
++  return [
++    for (final track in (data['data'] as List).whereType<Map>())
++      if (track['id'] case final String id)
++        if (track['is_streamable'] == true &&
++            track['is_stream_gated'] != true &&
++            (track['duration'] as num? ?? 0) > 0)
++          {
++            'title': track['title'].toString(),
++            'artist': (track['user'] as Map?)?['name']?.toString() ?? '',
++            'source': 'Audius',
++            'url': Uri.https('api.audius.co', '/v1/tracks/$id/stream', {
++              'app_name': 'ArcLauncher',
++            }).toString(),
++          },
++  ];
++}
++
++class _CardSlot {
++  final String id;
++  final Size size;
++  const _CardSlot(this.id, this.size);
++}
++
++class _WidgetPlacement {
++  final SharedPreferences prefs;
++  final String id;
++  final Size travel;
++  Offset position;
++  bool confirmPressed = false;
++  _WidgetPlacement(this.prefs, this.id, this.travel, this.position);
++
++  void step(double x, double y) {
++    position = Offset(
++      (position.dx + x).clamp(0.0, travel.width),
++      (position.dy + y).clamp(0.0, travel.height),
++    );
++  }
++
++  Future<bool> save() => prefs.setStringList('arc_widget_xy_$id', [
++    (travel.width == 0 ? 0 : position.dx / travel.width).toString(),
++    (travel.height == 0 ? 0 : position.dy / travel.height).toString(),
++  ]);
++}
++
++Offset _placedOffset(
++  SharedPreferences prefs,
++  String id,
++  Size travel,
++  Offset fallback,
++) {
++  final value = prefs.getStringList('arc_widget_xy_$id');
++  if (value == null || value.length != 2) return fallback;
++  final x = double.tryParse(value[0]);
++  final y = double.tryParse(value[1]);
++  if (x == null || y == null || !x.isFinite || !y.isFinite) return fallback;
++  return Offset(x.clamp(0, 1) * travel.width, y.clamp(0, 1) * travel.height);
++}
++
 +class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
 +  final _prefs = SharedPreferences.getInstance();
 +  final _navigation = _WidgetNavigation();
++  _WidgetPlacement? _placement;
++
++  Widget _positionedCard(
++    SharedPreferences prefs,
++    _CardSlot card,
++    double width,
++    double height,
++    Offset fallback,
++  ) {
++    final id = card.id;
++    final travel = Size(
++      math.max(0, width - card.size.width),
++      math.max(0, height - card.size.height),
++    );
++    final moving = _placement?.id == id;
++    final location = moving
++        ? _placement!.position
++        : _placedOffset(prefs, id, travel, fallback);
++    return Positioned(
++      key: ValueKey(id),
++      left: location.dx,
++      top: location.dy,
++      width: card.size.width,
++      height: card.size.height,
++      child: _WidgetCard(
++        id: id,
++        prefs: prefs,
++        navigation: _navigation,
++        onFocused: widget.onFocused,
++        opacity: prefs.getInt('arc_widget_opacity_$id') ?? 35,
++        city: prefs.getString(_cityKey) ?? '',
++        photos: prefs.getStringList(_photoKey) ?? [],
++        moving: moving,
++        onStartMove: () => setState(
++          () => _placement = _WidgetPlacement(prefs, id, travel, location),
++        ),
++        onMoveKey: _handleMoveKey,
++      ),
++    );
++  }
++
++  KeyEventResult _handleMoveKey(KeyEvent event) {
++    final placement = _placement;
++    if (placement == null) return KeyEventResult.ignored;
++    final confirm = const [
++      LogicalKeyboardKey.enter,
++      LogicalKeyboardKey.select,
++      LogicalKeyboardKey.numpadEnter,
++      LogicalKeyboardKey.gameButtonA,
++    ].contains(event.logicalKey);
++    if (confirm && event is KeyDownEvent) placement.confirmPressed = true;
++    if (event is KeyUpEvent) {
++      if (confirm && placement.confirmPressed) {
++        unawaited(_saveWidget(placement.save()));
++        setState(() => _placement = null);
++      }
++      return KeyEventResult.handled;
++    }
++    switch (event.logicalKey) {
++      case LogicalKeyboardKey.arrowLeft:
++        setState(() => placement.step(-16, 0));
++      case LogicalKeyboardKey.arrowRight:
++        setState(() => placement.step(16, 0));
++      case LogicalKeyboardKey.arrowUp:
++        setState(() => placement.step(0, -16));
++      case LogicalKeyboardKey.arrowDown:
++        setState(() => placement.step(0, 16));
++      case LogicalKeyboardKey.escape:
++      case LogicalKeyboardKey.goBack:
++        setState(() => _placement = null);
++    }
++    return KeyEventResult.handled;
++  }
 +
 +  @override
 +  Widget build(BuildContext context) => FutureBuilder(
@@ -4333,58 +4039,118 @@ index 0000000..38818ff
 +                  : 1;
 +              final available = constraints.maxWidth - 48;
 +              final width = (available - (columns - 1) * 12) / columns;
-+              return Container(
-+                constraints: BoxConstraints(minHeight: widget.minimumHeight),
-+                alignment: Alignment.topCenter,
-+                padding: const EdgeInsets.fromLTRB(24, 6, 24, 12),
-+                child: SizedBox(
-+                  width: available,
-+                  child: Wrap(
-+                    alignment: switch (_option(
-+                      prefs,
-+                      'shelf',
-+                      'alignment',
-+                      'Left',
-+                    )) {
-+                      'Center' => WrapAlignment.center,
-+                      'Right' => WrapAlignment.end,
-+                      _ => WrapAlignment.start,
-+                    },
-+                    spacing: 12,
-+                    runSpacing: 12,
-+                    children: [
-+                      for (final id in enabled)
-+                        SizedBox(
-+                          key: ValueKey(id),
-+                          width:
-+                              _customWidgetWidth(prefs, id, available) ??
-+                              switch (_option(prefs, id, 'size', 'Medium')) {
-+                                'Small' => math.min(
-+                                  available,
-+                                  math.max(195, width * .75),
-+                                ),
-+                                'Wide' ||
-+                                'Large' => math.min(available, width * 1.65),
-+                                _ => width,
-+                              },
-+                          height:
-+                              _customWidgetHeight(prefs, id) ??
-+                              (_option(prefs, id, 'size', 'Medium') == 'Large'
-+                                  ? 204
-+                                  : 145),
-+                          child: _WidgetCard(
-+                            key: ValueKey(id),
-+                            id: id,
-+                            prefs: prefs,
-+                            onFocused: widget.onFocused,
-+                            navigation: _navigation,
-+                            opacity:
-+                                prefs.getInt('arc_widget_opacity_$id') ?? 35,
-+                            city: prefs.getString(_cityKey) ?? '',
-+                            photos: prefs.getStringList(_photoKey) ?? [],
++              final cards = <_CardSlot>[
++                for (final id in enabled)
++                  _CardSlot(
++                    id,
++                    Size(
++                      _customWidgetWidth(prefs, id, available) ??
++                          switch (_option(prefs, id, 'size', 'Medium')) {
++                            'Small' => math.min(
++                              available,
++                              math.max(195, width * .75),
++                            ),
++                            'Wide' ||
++                            'Large' => math.min(available, width * 1.65),
++                            _ => width,
++                          },
++                      _customWidgetHeight(prefs, id) ??
++                          (_option(prefs, id, 'size', 'Medium') == 'Large'
++                              ? 204
++                              : 145),
++                    ),
++                  ),
++              ];
++              final rows = <List<_CardSlot>>[[]];
++              double occupied = 0;
++              for (final card in cards) {
++                if (rows.last.isNotEmpty &&
++                    occupied + 12 + card.size.width > available + .001) {
++                  rows.add([]);
++                  occupied = 0;
++                }
++                if (rows.last.isNotEmpty) occupied += 12;
++                rows.last.add(card);
++                occupied += card.size.width;
++              }
++              final defaults = <String, Offset>{};
++              double top = 0;
++              final alignment = _option(prefs, 'shelf', 'alignment', 'Left');
++              for (final row in rows) {
++                final total =
++                    row.fold<double>(0, (sum, card) => sum + card.size.width) +
++                    12 * (row.length - 1);
++                double left = switch (alignment) {
++                  'Center' => (available - total) / 2,
++                  'Right' => available - total,
++                  _ => 0,
++                };
++                for (final card in row) {
++                  defaults[card.id] = Offset(left, top);
++                  left += card.size.width + 12;
++                }
++                top +=
++                    row.fold<double>(
++                      0,
++                      (height, card) => math.max(height, card.size.height),
++                    ) +
++                    12;
++              }
++              final height = math.max(top - 12, widget.minimumHeight - 18);
++              final selected = _placement?.id;
++              final paintOrder = [
++                ...cards.where((card) => card.id != selected),
++                ...cards.where((card) => card.id == selected),
++              ];
++              return PopScope(
++                canPop: selected == null,
++                onPopInvokedWithResult: (didPop, _) {
++                  if (!didPop && selected != null)
++                    setState(() => _placement = null);
++                },
++                child: Padding(
++                  padding: const EdgeInsets.fromLTRB(24, 6, 24, 12),
++                  child: SizedBox(
++                    width: available,
++                    height: height,
++                    child: Stack(
++                      clipBehavior: Clip.none,
++                      children: [
++                        for (final card in paintOrder)
++                          _positionedCard(
++                            prefs,
++                            card,
++                            available,
++                            height,
++                            defaults[card.id]!,
 +                          ),
-+                        ),
-+                    ],
++                        if (selected != null)
++                          Positioned(
++                            left: 0,
++                            right: 0,
++                            bottom: 0,
++                            child: IgnorePointer(
++                              child: Center(
++                                child: DecoratedBox(
++                                  decoration: BoxDecoration(
++                                    color: Colors.black87,
++                                    borderRadius: BorderRadius.circular(12),
++                                  ),
++                                  child: const Padding(
++                                    padding: EdgeInsets.symmetric(
++                                      horizontal: 14,
++                                      vertical: 6,
++                                    ),
++                                    child: Text(
++                                      'D-pad moves widget  ·  OK saves  ·  Back cancels',
++                                    ),
++                                  ),
++                                ),
++                              ),
++                            ),
++                          ),
++                      ],
++                    ),
 +                  ),
 +                ),
 +              );
@@ -4416,6 +4182,9 @@ index 0000000..38818ff
 +  final String id;
 +  final SharedPreferences prefs;
 +  final _WidgetNavigation navigation;
++  final bool moving;
++  final VoidCallback onStartMove;
++  final KeyEventResult Function(KeyEvent) onMoveKey;
 +  final VoidCallback onFocused;
 +  final int opacity;
 +  final String city;
@@ -4425,6 +4194,9 @@ index 0000000..38818ff
 +    required this.id,
 +    required this.prefs,
 +    required this.navigation,
++    required this.moving,
++    required this.onStartMove,
++    required this.onMoveKey,
 +    required this.onFocused,
 +    required this.opacity,
 +    required this.city,
@@ -4640,7 +4412,11 @@ index 0000000..38818ff
 +    if (!mounted || _editing) return;
 +    _editing = true;
 +    try {
-+      await _editWidget(context, widget.prefs, widget.id);
++      final move = await _editWidget(context, widget.prefs, widget.id);
++      if (move == true && mounted) {
++        _cardFocus.requestFocus();
++        widget.onStartMove();
++      }
 +      if (mounted && widget.id == 'weather') unawaited(_refresh());
 +    } finally {
 +      _editing = false;
@@ -4655,6 +4431,7 @@ index 0000000..38818ff
 +  }
 +
 +  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
++    if (widget.moving) return widget.onMoveKey(event);
 +    if (node.hasPrimaryFocus &&
 +        event is! KeyUpEvent &&
 +        widget.navigation.move(widget.id, event.logicalKey)) {
@@ -4719,19 +4496,9 @@ index 0000000..38818ff
 +    }
 +  }
 +
-+  Future<void> _openPlayer() async {
-+    final opened = await _platform.invokeMethod<bool>('arcWidgetOpenMusic');
-+    if (opened != true && mounted)
-+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-+        const SnackBar(
-+          content: Text('Open your music player from All Apps first.'),
-+        ),
-+      );
-+  }
-+
 +  Widget _mediaButton(String label, IconData icon, String action) => IconButton(
 +    tooltip: label,
-+    onPressed: _music['active'] == true && _music[action] == false
++    onPressed: _music['active'] != true || _music[action] == false
 +        ? null
 +        : () => _mediaAction(action),
 +    icon: Icon(icon),
@@ -4757,24 +4524,7 @@ index 0000000..38818ff
 +  Future<void> _searchSongs() async {
 +    final query = _songQuery.text.trim();
 +    if (query.length < 2 || _searching) return;
-+    final catalog = _option(widget.prefs, widget.id, 'catalog', 'Full songs');
-+    if (catalog == 'Full songs') {
-+      try {
-+        setState(() => _searching = true);
-+        final opened = await _platform.invokeMethod<bool>(
-+          'arcWidgetFullMusic',
-+          query,
-+        );
-+        if (mounted && opened != true)
-+          setState(() => _searchMessage = 'Could not open YouTube inside Arc.');
-+      } on PlatformException {
-+        if (mounted)
-+          setState(() => _searchMessage = 'Could not open YouTube inside Arc.');
-+      } finally {
-+        if (mounted) setState(() => _searching = false);
-+      }
-+      return;
-+    }
++    final catalog = _option(widget.prefs, widget.id, 'catalog', 'Audius');
 +    final current = ++_searchRequest;
 +    setState(() {
 +      _searching = true;
@@ -4783,16 +4533,18 @@ index 0000000..38818ff
 +    });
 +    try {
 +      final previews = catalog == 'Song previews';
-+      final results = previews
-+          ? await _deezerTracks(query)
-+          : await _archiveTracks(query);
++      final results = switch (catalog) {
++        'Song previews' => await _deezerTracks(query),
++        'Independent releases' => await _archiveTracks(query),
++        _ => await _audiusTracks(query),
++      };
 +      if (!mounted || current != _searchRequest) return;
 +      setState(() {
 +        _tracks = results;
 +        if (results.isEmpty)
 +          _searchMessage = previews
 +              ? 'No song previews found.'
-+              : 'No independent releases found.';
++              : 'No streamable tracks found.';
 +      });
 +    } catch (_) {
 +      if (mounted && current == _searchRequest)
@@ -4835,11 +4587,11 @@ index 0000000..38818ff
 +                  widget.prefs,
 +                  widget.id,
 +                  'catalog',
-+                  'Full songs',
++                  'Audius',
 +                )) {
 +                  'Song previews' => 'Deezer · song previews',
 +                  'Independent releases' => 'Search Archive music',
-+                  _ => 'YouTube · full songs',
++                  _ => 'Audius · full audio',
 +                },
 +              ),
 +            ),
@@ -5063,11 +4815,7 @@ index 0000000..38818ff
 +                          .whereType<String>()
 +                          .where((value) => value.isNotEmpty)
 +                          .join(' · ')
-+                    : _music['linked'] == true
-+                    ? 'Open a player to start playback'
-+                    : playing
-+                    ? 'Playing · Hold OK to link'
-+                    : 'Search music or open a player'),
++                    : 'Search music'),
 +            maxLines: 1,
 +            overflow: TextOverflow.ellipsis,
 +            style: TextStyle(color: accent),
@@ -5110,12 +4858,6 @@ index 0000000..38818ff
 +                  },
 +                  tooltip: 'Stop stream',
 +                  icon: const Icon(Icons.stop),
-+                )
-+              else if (!active)
-+                IconButton(
-+                  onPressed: _openPlayer,
-+                  tooltip: 'Open music player',
-+                  icon: const Icon(Icons.open_in_new),
 +                ),
 +            ],
 +          ),
@@ -5393,24 +5135,275 @@ index 0000000..38818ff
 +    );
 +  }
 +}
-diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMediaListener.java b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMediaListener.java
-new file mode 100644
-index 0000000..bd8937c
---- /dev/null
-+++ b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMediaListener.java
-@@ -0,0 +1,6 @@
-+package com.omeda.arc;
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index 358c130..4252d08 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -42,8 +42,11 @@
+ 
+     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
++    <permission android:name="local.minipc.arc.permission.OPEN_ICON_MATCH"
++        android:protectionLevel="signature" />
+ 
+     <queries>
++        <package android:name="com.donnnno.arcticons" />
+         <intent>
+             <action android:name="android.intent.action.MAIN" />
+         </intent>
+@@ -63,7 +66,7 @@
+         android:banner="@drawable/banner"
+         android:fullBackupContent="true"
+         android:icon="@mipmap/ic_launcher"
+-        android:label="Arc Launcher"
++        android:label="Arc Launcher TV"
+         android:requestLegacyExternalStorage="true"
+         android:usesCleartextTraffic="true">
+         <!--
+@@ -98,6 +101,11 @@
+             </intent-filter>
+         </activity>
+ 
++        <activity android:name=".IconMatchActivity" android:exported="true"
++            android:permission="local.minipc.arc.permission.OPEN_ICON_MATCH"
++            android:screenOrientation="landscape"
++            android:theme="@android:style/Theme.Material.NoActionBar" />
 +
-+import android.service.notification.NotificationListenerService;
+         <service
+             android:name=".ClockScreensaverService"
+             android:exported="true"
+diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
+index a3c4198..b9f0b0a 100644
+--- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
++++ b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
+@@ -164,6 +164,7 @@ public class MainActivity extends FlutterActivity {
+ 
+     @Override
+     protected void onDestroy() {
++        if (widgetStream != null) widgetStream.close();
+         imageExecutor.shutdown();
+         unregisterReceiver(clockChangeReceiver);
+         super.onDestroy();
+@@ -172,6 +173,7 @@ public class MainActivity extends FlutterActivity {
+     @Override
+     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
+         super.configureFlutterEngine(flutterEngine);
++        themedBanners = new ThemedAppBanner(getApplicationContext());
+ 
+         BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
+ 
+@@ -201,6 +203,32 @@ public class MainActivity extends FlutterActivity {
+                 case "applicationExists" -> result.success(applicationExists(call.arguments()));
+                 case "launchActivityFromAction" -> result.success(launchActivityFromAction(call.arguments()));
+                 case "launchApp" -> result.success(launchApp(call.arguments()));
++                case "customizeIcon" -> result.success(tryStartActivity(
++                        new Intent(this, IconMatchActivity.class)
++                                .putExtra(IconMatchActivity.EXTRA_PACKAGE, (String) call.arguments())));
++                case "arcWidgetStats" -> result.success(widgetStats());
++                case "arcWidgetStream" -> {
++                    if (widgetStream == null) widgetStream = new WidgetStream(this);
++                    try {
++                        widgetStream.load(call.argument("tracks"), call.argument("index"));
++                        result.success(null);
++                    } catch (IllegalArgumentException failure) {
++                        result.error("bad_stream", failure.getMessage(), null);
++                    }
++                }
++                case "arcWidgetStopStream" -> {
++                    if (widgetStream != null) widgetStream.clear();
++                    result.success(null);
++                }
++                case "arcWidgetMedia" -> {
++                    if (widgetStream != null && widgetStream.selected()) {
++                        widgetStream.control(call.arguments());
++                        result.success(true);
++                    } else result.success(false);
++                }
++                case "arcWidgetMediaState" -> result.success(widgetStream != null && widgetStream.selected()
++                        ? widgetStream.state() : new HashMap<String, Object>());
++                case "arcWidgetPickPhotos" -> pickWidgetPhotos(result);
+                 case "openSettings" -> result.success(openSettings());
+                 case "installApk" -> result.success(installApk(call.arguments()));
+                 case "getPrimaryAbi" -> result.success(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : null);
+@@ -481,11 +509,16 @@ public class MainActivity extends FlutterActivity {
+         return map;
+     }
+ 
++    private ThemedAppBanner themedBanners;
 +
-+/** Enables opt-in access to active media sessions. */
-+public final class WidgetMediaListener extends NotificationListenerService {}
+     private byte[] getApplicationBanner(String packageName) {
+         byte[] imageBytes = new byte[0];
+ 
+         PackageManager packageManager = getPackageManager();
+         try {
++            if ("local.minipc.arc".equals(getPackageName())) {
++                return themedBanners.render(packageName);
++            }
+             ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
+             // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
+             // only; getActivityBanner falls back to the application banner when the activity has none.
+@@ -675,6 +708,13 @@ public class MainActivity extends FlutterActivity {
+ 
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
++        if (requestCode == ARC_WIDGET_PHOTOS && pendingWidgetPhotos != null) {
++            var result = pendingWidgetPhotos;
++            pendingWidgetPhotos = null;
++            if (resultCode == RESULT_OK && data != null) importWidgetPhotos(data, result);
++            else result.success(null);
++            return;
++        }
+         if (requestCode == REQUEST_CODE_FILE_EXPLORER && pendingFileExplorerResult != null) {
+             String uri = resultCode == RESULT_OK && data != null && data.getData() != null
+                     ? data.getData().toString()
+@@ -686,6 +726,141 @@ public class MainActivity extends FlutterActivity {
+         super.onActivityResult(requestCode, resultCode, data);
+     }
+ 
++
++    private WidgetStream widgetStream;
++    private long lastWidgetTime, lastWidgetRx, lastWidgetTx, lastWidgetCpu;
++
++    private Map<String, Object> widgetStats() {
++        var result = new HashMap<String, Object>();
++        var memory = new android.app.ActivityManager.MemoryInfo();
++        getSystemService(android.app.ActivityManager.class).getMemoryInfo(memory);
++        if (memory.totalMem > 0) result.put("ram", 1d - (double) memory.availMem / memory.totalMem);
++        var disk = new android.os.StatFs(getFilesDir().getAbsolutePath());
++        if (disk.getTotalBytes() > 0) result.put("disk", 1d - (double) disk.getAvailableBytes() / disk.getTotalBytes());
++        long now = android.os.SystemClock.elapsedRealtime();
++        long rx = android.net.TrafficStats.getTotalRxBytes();
++        long tx = android.net.TrafficStats.getTotalTxBytes();
++        long cpu = android.os.Process.getElapsedCpuTime();
++        if (lastWidgetTime > 0 && now > lastWidgetTime) {
++            double elapsed = now - lastWidgetTime;
++            if (rx >= lastWidgetRx && lastWidgetRx >= 0) result.put("download", (rx - lastWidgetRx) * 1000 / elapsed);
++            if (tx >= lastWidgetTx && lastWidgetTx >= 0) result.put("upload", (tx - lastWidgetTx) * 1000 / elapsed);
++            result.put("launcherCpu", Math.min(1d, (cpu - lastWidgetCpu) / elapsed / Runtime.getRuntime().availableProcessors()));
++        }
++        lastWidgetTime = now;
++        lastWidgetRx = rx;
++        lastWidgetTx = tx;
++        lastWidgetCpu = cpu;
++        return result;
++    }
++
++    private static final int ARC_WIDGET_PHOTOS = 4014;
++    private MethodChannel.Result pendingWidgetPhotos;
++
++    private void pickWidgetPhotos(MethodChannel.Result result) {
++        if (pendingWidgetPhotos != null) {
++            result.error("picker_busy", "Photo picker is already open", null);
++            return;
++        }
++        var intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
++                .addCategory(Intent.CATEGORY_OPENABLE)
++                .setType("image/*")
++                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
++        try {
++            pendingWidgetPhotos = result;
++            startActivityForResult(intent, ARC_WIDGET_PHOTOS);
++        } catch (ActivityNotFoundException failure) {
++            pendingWidgetPhotos = null;
++            result.error("no_photo_picker", "Android Files is unavailable", null);
++        }
++    }
++
++    private void importWidgetPhotos(Intent data, MethodChannel.Result result) {
++        var selections = new java.util.LinkedHashSet<Uri>();
++        if (data.getClipData() != null) {
++            var clip = data.getClipData();
++            for (int index = 0; index < clip.getItemCount(); index++) {
++                selections.add(clip.getItemAt(index).getUri());
++            }
++        }
++        if (data.getData() != null) selections.add(data.getData());
++        imageExecutor.execute(() -> {
++            var saved = new ArrayList<Map<String, String>>();
++            var folder = new File(getFilesDir(), "widget-slideshow");
++            for (Uri uri : selections) {
++                if (uri == null) continue;
++                File target = null;
++                Bitmap picture = null;
++                try {
++                    picture = decodeWidgetPhoto(uri);
++                    if (picture == null) continue;
++                    if (!folder.isDirectory() && !folder.mkdirs()) {
++                        throw new IOException("Can't create the slideshow folder");
++                    }
++                    target = File.createTempFile("photo-", ".png", folder);
++                    try (var output = new FileOutputStream(target)) {
++                        if (!picture.compress(Bitmap.CompressFormat.PNG, 100, output)) {
++                            throw new IOException("Can't store the photo");
++                        }
++                    }
++                    var photo = new HashMap<String, String>();
++                    photo.put("path", target.getAbsolutePath());
++                    photo.put("name", widgetPhotoName(uri));
++                    saved.add(photo);
++                } catch (IOException | RuntimeException failure) {
++                    if (target != null) target.delete();
++                    android.util.Log.w("ArcWidgets", "Unable to import selected photo", failure);
++                } finally {
++                    if (picture != null) picture.recycle();
++                }
++            }
++            var report = new HashMap<String, Object>();
++            report.put("photos", saved);
++            report.put("failed", selections.size() - saved.size());
++            runOnUiThread(() -> result.success(report));
++        });
++    }
++
++    private Bitmap decodeWidgetPhoto(Uri uri) throws IOException {
++        final int edge = 1600;
++        if (Build.VERSION.SDK_INT >= 28) {
++            return android.graphics.ImageDecoder.decodeBitmap(
++                    android.graphics.ImageDecoder.createSource(getContentResolver(), uri),
++                    (decoder, info, source) -> {
++                        var size = info.getSize();
++                        int longest = Math.max(size.getHeight(), size.getWidth());
++                        if (longest > edge) {
++                            decoder.setTargetSize(Math.max(1, size.getWidth() * edge / longest),
++                                    Math.max(1, size.getHeight() * edge / longest));
++                        }
++                        decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
++                    });
++        }
++        var options = new BitmapFactory.Options();
++        options.inJustDecodeBounds = true;
++        try (var input = getContentResolver().openInputStream(uri)) {
++            BitmapFactory.decodeStream(input, null, options);
++        }
++        options.inJustDecodeBounds = false;
++        options.inSampleSize = 1;
++        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > edge) {
++            options.inSampleSize *= 2;
++        }
++        try (var input = getContentResolver().openInputStream(uri)) {
++            return BitmapFactory.decodeStream(input, null, options);
++        }
++    }
++
++    private String widgetPhotoName(Uri uri) {
++        try (var cursor = getContentResolver().query(uri,
++                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
++            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getString(0);
++        } catch (RuntimeException ignored) {
++            // Display names are optional for document providers.
++        }
++        return "Photo";
++    }
++
+     /**
+      * Lists installed Projectivy wallpaper provider plugins (e.g. Aerial Views)
+      * so they can be used as a wallpaper source. The plugin contract:
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java
 new file mode 100644
-index 0000000..3366d4a
+index 0000000..0fc3c98
 --- /dev/null
 +++ b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,175 @@
 +
 +package com.omeda.arc;
 +
@@ -5450,6 +5443,8 @@ index 0000000..3366d4a
 +        player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
 +                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
 +        player.setHandleAudioBecomingNoisy(true);
++        player.setTrackSelectionParameters(player.getTrackSelectionParameters()
++                .buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build());
 +        session = new MediaSession(context, "Arc widget stream");
 +        session.setCallback(new MediaSession.Callback() {
 +            @Override public void onPlay() { resume(); }
@@ -5480,7 +5475,9 @@ index 0000000..3366d4a
 +            boolean archive = "archive.org".equals(host) && path != null && path.startsWith("/download/");
 +            boolean preview = host != null && (host.equals("dzcdn.net") || host.endsWith(".dzcdn.net"))
 +                    && path != null && path.endsWith(".mp3");
-+            if (!"https".equals(uri.getScheme()) || !(archive || preview)) {
++            boolean audius = "api.audius.co".equals(host) && path != null
++                    && path.matches("/v1/tracks/[A-Za-z0-9]+/stream");
++            if (!"https".equals(uri.getScheme()) || !(archive || preview || audius)) {
 +                throw new IllegalArgumentException("Invalid stream URL");
 +            }
 +            items.add(MediaItem.fromUri(uri));
@@ -5579,185 +5576,6 @@ index 0000000..3366d4a
 +        clear();
 +        player.release();
 +        session.release();
-+    }
-+}
-+
-diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMusicActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMusicActivity.java
-new file mode 100644
-index 0000000..a0c41c0
---- /dev/null
-+++ b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMusicActivity.java
-@@ -0,0 +1,173 @@
-+
-+package com.omeda.arc;
-+
-+import android.app.Activity;
-+import android.graphics.Color;
-+import android.net.Uri;
-+import android.os.Bundle;
-+import android.view.Gravity;
-+import android.view.View;
-+import android.view.WindowInsets;
-+import android.view.WindowInsetsController;
-+import android.webkit.WebChromeClient;
-+import android.webkit.WebResourceError;
-+import android.webkit.WebResourceRequest;
-+import android.webkit.WebView;
-+import android.webkit.WebViewClient;
-+import android.widget.Button;
-+import android.widget.FrameLayout;
-+import android.widget.LinearLayout;
-+import android.widget.TextView;
-+
-+/** Hosts YouTube search and foreground playback inside Arc. */
-+public final class WidgetMusicActivity extends Activity {
-+    static final String EXTRA_QUERY = "query";
-+    private FrameLayout root;
-+    private LinearLayout page;
-+    private WebView web;
-+    private View fullscreen;
-+    private WebChromeClient.CustomViewCallback fullscreenCallback;
-+    private TextView status;
-+
-+    @Override
-+    protected void onCreate(Bundle state) {
-+        super.onCreate(state);
-+        String search = getIntent().getStringExtra(EXTRA_QUERY);
-+        if (search == null || search.trim().isEmpty()) {
-+            finish();
-+            return;
-+        }
-+        root = new FrameLayout(this);
-+        root.setBackgroundColor(Color.BLACK);
-+        page = new LinearLayout(this);
-+        page.setOrientation(LinearLayout.VERTICAL);
-+        page.setBackgroundColor(0xff10151d);
-+        root.addView(page, new FrameLayout.LayoutParams(-1, -1));
-+        setContentView(root);
-+        hideBars();
-+
-+        var toolbar = new LinearLayout(this);
-+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-+        var back = new Button(this);
-+        back.setText("Back to Arc");
-+        back.setOnClickListener(view -> finish());
-+        toolbar.addView(back);
-+        status = new TextView(this);
-+        status.setTextColor(0xffeeeeee);
-+        status.setText("YouTube music search");
-+        toolbar.addView(status);
-+        page.addView(toolbar);
-+
-+        web = new WebView(this);
-+        web.setBackgroundColor(0xff0f0f0f);
-+        page.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
-+        var settings = web.getSettings();
-+        settings.setJavaScriptEnabled(true);
-+        settings.setDomStorageEnabled(true);
-+        settings.setAllowFileAccess(false);
-+        settings.setAllowContentAccess(false);
-+        settings.setMediaPlaybackRequiresUserGesture(true);
-+        settings.setSupportMultipleWindows(false);
-+        web.setFocusable(true);
-+        web.setWebViewClient(new WebViewClient() {
-+            @Override
-+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-+                if (!request.isForMainFrame()) return false;
-+                var uri = request.getUrl();
-+                return !"https".equals(uri.getScheme()) || !isYouTube(uri.getHost());
-+            }
-+
-+            @Override
-+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-+                if (request.isForMainFrame()) status.setText("YouTube could not load. Press Back to retry.");
-+            }
-+        });
-+        web.setWebChromeClient(new WebChromeClient() {
-+            @Override
-+            public void onShowCustomView(View view, CustomViewCallback callback) {
-+                if (fullscreen != null) {
-+                    callback.onCustomViewHidden();
-+                    return;
-+                }
-+                fullscreen = view;
-+                fullscreenCallback = callback;
-+                page.setVisibility(View.GONE);
-+                root.addView(view, new FrameLayout.LayoutParams(-1, -1));
-+                view.requestFocus();
-+                hideBars();
-+            }
-+
-+            @Override
-+            public void onHideCustomView() {
-+                exitFullscreen();
-+            }
-+        });
-+        Uri url = Uri.parse("https://www.youtube.com/results").buildUpon()
-+                .appendQueryParameter("search_query", search.trim()).build();
-+        if (state == null || web.restoreState(state) == null) web.loadUrl(url.toString());
-+        web.requestFocus();
-+    }
-+
-+    private static boolean isYouTube(String host) {
-+        return "www.youtube.com".equals(host) || "m.youtube.com".equals(host)
-+                || "youtube.com".equals(host) || "consent.youtube.com".equals(host);
-+    }
-+
-+    private void hideBars() {
-+        if (android.os.Build.VERSION.SDK_INT >= 30) {
-+            var controller = getWindow().getInsetsController();
-+            if (controller != null) {
-+                controller.hide(WindowInsets.Type.systemBars());
-+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-+            }
-+        } else {
-+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
-+        }
-+    }
-+
-+    private void exitFullscreen() {
-+        if (fullscreen == null) return;
-+        root.removeView(fullscreen);
-+        fullscreen = null;
-+        page.setVisibility(View.VISIBLE);
-+        var callback = fullscreenCallback;
-+        fullscreenCallback = null;
-+        if (callback != null) callback.onCustomViewHidden();
-+        hideBars();
-+    }
-+
-+    @Override public void onBackPressed() {
-+        if (fullscreen != null) exitFullscreen();
-+        else if (web != null && web.canGoBack()) web.goBack();
-+        else finish();
-+    }
-+
-+    @Override protected void onPause() {
-+        if (web != null) web.onPause();
-+        super.onPause();
-+    }
-+
-+    @Override protected void onResume() {
-+        super.onResume();
-+        if (web != null) web.onResume();
-+        hideBars();
-+    }
-+
-+    @Override protected void onSaveInstanceState(Bundle state) {
-+        if (web != null) web.saveState(state);
-+        super.onSaveInstanceState(state);
-+    }
-+
-+    @Override protected void onDestroy() {
-+        exitFullscreen();
-+        if (web != null) {
-+            page.removeView(web);
-+            web.stopLoading();
-+            web.destroy();
-+            web = null;
-+        }
-+        super.onDestroy();
 +    }
 +}
 +
