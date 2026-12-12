@@ -34,6 +34,11 @@ sudo install -m 0644 "$profile/install-grub.sh" "$target/install-grub.sh"
 sudo install -m 0644 "$profile/seed-arc-banners.sh" "$target/seed-arc-banners.sh"
 sudo install -d -m 0755 "$target/grub-theme" "$target/arc-banners"
 sudo cp -R "$profile/grub/"{*.txt,*.png,*.pf2,installed-header.cfg,installed-menu.awk,icons,x86_64-efi} "$target/grub-theme/"
+if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
+    sed -e 's/top = 50%-89/top = 50%-176/' -e 's/height = 178/height = 272/' \
+        -e 's/T  Boot TV    M  More options/T  Rooted    U  Unrooted    M  More options/' \
+        "$profile/grub/theme.txt" | sudo tee "$target/grub-theme/theme-dual.txt" >/dev/null
+fi
 sudo install -m 0644 "$profile"/arc-banners/*.png "$target/arc-banners/"
 overlays="$mountdir/system/product/overlay"
 sudo install -m 0644 "$profile"/overlays/*.apk "$overlays/"

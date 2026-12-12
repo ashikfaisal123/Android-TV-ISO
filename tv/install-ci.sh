@@ -193,6 +193,7 @@ if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
     grep -Fx 'TVINSTALL_DUAL_BOOT_OK' evidence/install-serial.txt
     grep -E '^menuentry "Android TV \(Unrooted\)" .*--id lineage-[0-9a-f]{16}' work/installed-grub.cfg
     grep -E 'linux[[:space:]].*androidboot.selinux=enforcing .*pc.src=AndroidTV-Unrooted .*pc.id=' work/installed-grub.cfg
+    mdir -i "$esp" ::/EFI/LineageOS/arc-tv/theme/theme-dual.txt
     mcopy -i "$esp" ::/EFI/LineageOS/grub.cfg.before-unrooted work/before-unrooted.cfg
     python3 - <<'PY'
 from pathlib import Path
@@ -202,6 +203,7 @@ original = Path("work/before-unrooted.cfg").read_text()
 installed = Path("work/installed-grub.cfg").read_text()
 entry = r'\nmenuentry "Android TV \(Unrooted\)"[^\n]*\{\n(?:    [^\n]+\n)+\}\n'
 previous, count = re.subn(entry, "", installed)
+previous = previous.replace('set theme="$prefix/theme/theme-dual.txt"', 'set theme="$prefix/theme/theme.txt"', 1)
 if count != 1 or previous != original:
     raise SystemExit("The dual-boot menu altered the rooted or recovery configuration")
 PY
