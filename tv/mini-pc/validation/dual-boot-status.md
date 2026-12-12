@@ -38,3 +38,12 @@ GitHub Actions run 48963392903 completed the existing **single-payload** install
 Run 48963392835 separately passed the dual-install layout fixture and production-unrooted preflight tests. The fixture verifies distinct `pc-init` system, userdata and metadata paths and rejects incomplete or root-bearing unrooted image layouts; it does not supply or boot the missing production Android 17 PC payload.
 
 Both results are CI/virtual evidence. No new Lenovo dual installation, installed unrooted root-state check, AK47Sports validation on Android 17 PC, or playback result was produced. The single-payload ISO artifact is therefore not a final release and its download is intentionally not promoted here.
+
+## CI checkpoint at production-source staging
+
+At verified descendant `5fc76ffcadc0be1739e82c5756c47906a54b860d`, GitHub Actions run 49002351198 passed the installed-layout checks. CI compiled the pinned LineageOS PC mount planner, checked both installed targets and missing-payload handling, verified the production-unrooted preflight, exercised staged-payload checksums and rollback, and verified that `tools/dual-boot/lineage-pc-production.patch` applies. This is CI fixture and source-preparation evidence only; it did not build or boot the production Android 17 unrooted payload.
+
+The companion single-payload run 49002351181 built the 5.44 GB hybrid ISO, produced SHA-256 `e76ddb99df67bfc44cc389fd9d0bc76ca46bdf7b318b274aab8346808f96f33e`, and passed boot-catalog and firmware-launch checks. Its virtual install step then timed out after 25 minutes under QEMU TCG while still at the installer boot path, so the workflow failed and intentionally skipped artifact upload. This checksum identifies only that failed intermediate CI build and is not a final-release checksum.
+
+These runs add no physical Lenovo result: neither installed mode has completed two ISO-detached hardware boots, the production unrooted root state and separate persistent userdata remain unverified, and AK47Sports launch, listings, and playback on the installed Android 17 unrooted target remain pending.
+
