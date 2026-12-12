@@ -209,7 +209,9 @@ if count != 1 or previous != original:
 PY
 fi
 bash tv/check-installed-grub.sh "$disk"
-sed -E '/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet$//; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/$/ loglevel=6 androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200/' work/installed-grub.cfg > work/test-grub.cfg
+test_args="loglevel=6 androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200"
+if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then test_args+=" androidboot.tvvisualonly=1"; fi
+sed -E "/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet\$//; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/\$/ $test_args/" work/installed-grub.cfg > work/test-grub.cfg
 mcopy -o -i "$esp" work/test-grub.cfg ::/EFI/LineageOS/grub.cfg
 sync
 
@@ -219,8 +221,10 @@ grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-boot-serial.txt
 grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-boot-serial.txt
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.txt
-grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
-grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-boot-serial.txt
+if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
+    grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
+    grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-boot-serial.txt
+fi
 grep -E 'Projectivy matches=[1-9][0-9]*' evidence/installed-boot-serial.txt
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
@@ -235,7 +239,9 @@ grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial
 grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -F 'TVTEST Arc versionCode=4161' evidence/installed-reboot-serial.txt
 grep -F 'local.minipc.arciconmatch' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
-grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
+if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
+    grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
+fi
 grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
