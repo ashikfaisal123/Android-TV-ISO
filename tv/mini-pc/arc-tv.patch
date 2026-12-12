@@ -1502,10 +1502,9 @@ index 59ebbfa..755fdc0 100644
                  child: const Icon(
                    Icons.settings_outlined,
 diff --git a/lib/providers/apps_service.dart b/lib/providers/apps_service.dart
-index 5780e20..ce76666 100644
 --- a/lib/providers/apps_service.dart
 +++ b/lib/providers/apps_service.dart
-@@ -75,8 +75,24 @@ class AppsService extends ChangeNotifier
+@@ -75,8 +75,24 @@
      _pendingReorderFocusCategoryId = categoryId;
    }
  
@@ -1532,7 +1531,7 @@ index 5780e20..ce76666 100644
  
    List<App> get applications => UnmodifiableListView(_applications.values.sortedBy((application) => application.name));
  
-@@ -107,9 +123,13 @@ class AppsService extends ChangeNotifier
+@@ -107,9 +123,13 @@
        }
  
        if (changedPackageName != null) {
@@ -1547,7 +1546,7 @@ index 5780e20..ce76666 100644
        }
  
        switch (event["action"]) {
-@@ -173,6 +193,10 @@ class AppsService extends ChangeNotifier
+@@ -173,6 +193,10 @@
                _applications[newApp.packageName] = newApp;
              } else {
                _applications[newApp.packageName] = newApp;
@@ -1558,7 +1557,7 @@ index 5780e20..ce76666 100644
              }
              _iconCache.remove(newApp.packageName);
              _bannerCache.remove(newApp.packageName);
-@@ -279,6 +303,9 @@ class AppsService extends ChangeNotifier
+@@ -279,6 +303,9 @@
      Map<String, (Map, AppsCompanion)> appsFromSystemByPackageName = Map.fromEntries(appEntries);
  
      List<App> appsFromDatabase = await appsFromDatabaseFuture;
@@ -1568,7 +1567,7 @@ index 5780e20..ce76666 100644
      final Iterable<App> appsRemovedFromSystem = appsFromDatabase
          .where((app) => !appsFromSystemByPackageName.containsKey(app.packageName));
  
-@@ -341,6 +368,14 @@ class AppsService extends ChangeNotifier
+@@ -341,6 +368,14 @@
        }
      }
  
@@ -1583,7 +1582,7 @@ index 5780e20..ce76666 100644
      for (Category category in _categoriesById.values) {
        sortCategory(category);
      }
-@@ -371,6 +406,7 @@ class AppsService extends ChangeNotifier
+@@ -371,6 +406,7 @@
    /// Finds the appropriate category for a newly installed app.
    /// Returns "All Apps" category, or falls back to first non-Favorites category.
    Category? _findTargetCategoryForNewApp() {
@@ -1591,7 +1590,29 @@ index 5780e20..ce76666 100644
      return _categoriesById.values.firstWhere(
        (c) => c.name.toLowerCase() == "all apps",
        orElse: () {
-@@ -417,7 +453,7 @@ class AppsService extends ChangeNotifier
+@@ -406,6 +442,21 @@
+       // Ignore other errors reading custom banner
+     }
+ 
++    if (RegExp(r'^[a-zA-Z0-9._-]+$').hasMatch(packageName)) {
++      try {
++        final bundled = File('/system/etc/tv-apks/arc-banners/$packageName.png');
++        if (await bundled.exists()) {
++          final bytes = await bundled.readAsBytes();
++          if (bytes.isNotEmpty) {
++            _bannerCache[packageName] = bytes;
++            return bytes;
++          }
++        }
++      } on FileSystemException {
++        // Use the app's banner when a bundled banner cannot be read.
++      }
++    }
++
+     final bytes = await _fLauncherChannel.getApplicationBanner(packageName);
+     if (bytes.isNotEmpty) {
+       _bannerCache[packageName] = bytes;
+@@ -417,7 +468,7 @@
      final prefs = await _prefsAsync;
      await prefs.setString('custom_banner_$packageName', imagePath);
      _bannerCache.remove(packageName);
@@ -1600,7 +1621,7 @@ index 5780e20..ce76666 100644
      notifyListeners();
    }
  
-@@ -433,7 +469,7 @@ class AppsService extends ChangeNotifier
+@@ -433,7 +484,7 @@
      }
      await prefs.remove('custom_banner_$packageName');
      _bannerCache.remove(packageName);
