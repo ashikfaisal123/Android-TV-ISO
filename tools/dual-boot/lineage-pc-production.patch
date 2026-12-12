@@ -83,7 +83,7 @@ index 2289dee..503f449 100644
  
  class GrubCfgTest(unittest.TestCase):
 diff --git a/local_manifest.xml b/local_manifest.xml
-index 7af0e44..793bdba 100644
+index 7af0e44..3a1e73e 100644
 --- a/local_manifest.xml
 +++ b/local_manifest.xml
 @@ -43,7 +43,6 @@
@@ -94,6 +94,13 @@ index 7af0e44..793bdba 100644
    <project path="packages/apps/PcNetwork" name="android_packages_apps_PcNetwork" remote="pc" revision="lineage-24.0" />
    <project path="packages/apps/PcClipboard" name="android_packages_apps_PcClipboard" remote="pc" revision="lineage-24.0" />
    <project path="packages/apps/PcLogin" name="android_packages_apps_PcLogin" remote="pc" revision="lineage-24.0" />
+@@ -80,4 +79,6 @@
+            revision="6dcbb7cdb5d3a325457ef517092c7dcd6a01f142" />
+   <project path="system/desktop/cros-codecs" name="platform/system/cros-codecs" remote="aosp"
+            revision="5ff6d693ffae0b36935b8fc13092c733b4c2646f" />
++  <project path="external/jsch" name="jsch" remote="pc" revision="lineage-pc" />
++  <project path="external/apache-commons-net" name="commons-net" remote="pc" revision="lineage-pc" />
+ </manifest>
 diff --git a/patches/apply.sh b/patches/apply.sh
 index b77c871..59912f1 100755
 --- a/patches/apply.sh
