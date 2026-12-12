@@ -277,6 +277,10 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         echo "TVTEST_END"
     } > /dev/ttyS0 2>&1
     if [ "$persist_test" = 1 ]; then
+        if [ "$(getprop ro.boot.tvvisualonly)" = 1 ]; then
+            # Let the host record the displayed Arc Home before the CI guest powers off.
+            sleep 15
+        fi
         sync
         setprop sys.powerctl shutdown
     fi

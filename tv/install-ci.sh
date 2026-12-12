@@ -45,6 +45,12 @@ run_guest() {
         accel=(-accel tcg,thread=single -cpu max)
     fi
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
+    local screenshot=0
+    if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 && "$phase" == installed-reboot ]]; then
+        screenshot=1
+        rm -f work/rooted-home.sock
+        set -- "$@" -monitor unix:work/rooted-home.sock,server=on,wait=off
+    fi
     rm -f work/install-guest.pid
     LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
         -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
@@ -85,6 +91,26 @@ run_guest() {
         sleep 5
     done
     if [[ "$success" == 0 && "$phase" == installed-* ]]; then
+        if [[ "$screenshot" == 1 ]]; then
+            python3 - <<'PY'
+from pathlib import Path
+import socket
+import time
+
+path = Path("evidence/rooted-home.ppm").resolve()
+path.unlink(missing_ok=True)
+with socket.socket(socket.AF_UNIX) as monitor:
+    monitor.settimeout(5)
+    monitor.connect("work/rooted-home.sock")
+    monitor.sendall(f"screendump {path}\n".encode())
+for _ in range(20):
+    if path.is_file() and path.stat().st_size > 4096:
+        break
+    time.sleep(0.25)
+else:
+    raise SystemExit("Rooted Arc Home screenshot was not recorded")
+PY
+        fi
         for _ in {1..45}; do
             if ! kill -0 "$wrapper" 2>/dev/null; then
                 if wait "$wrapper"; then clean_exit=1; fi
