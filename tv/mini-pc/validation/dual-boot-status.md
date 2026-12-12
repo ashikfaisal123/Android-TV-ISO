@@ -55,3 +55,11 @@ The two preceding source-preparation descendants added the pinned PcFiles networ
 
 No new VM or hardware boot evidence was produced. The production unrooted PC payload, two ISO-detached boots per installed mode, isolated persistent data, production root-state checks, retained recovery/Arc behavior, and installed-target AK47Sports launch/listings/playback tests remain pending.
 
+## CI checkpoint: dual-mode visual harness
+
+Descendants through `277037a785771c9a33b5a07050b9734655a21165` add a three-entry installed GRUB layout and CI checks intended to prove that inserting **Android TV (Unrooted)** leaves the rooted entry and saved original recovery configuration unchanged. The harness can select the unrooted entry, require an enforcing kernel command line, reject a kernel panic, capture timed unrooted display frames, and capture the rooted Arc Home display after the persistence reboot. Layout-fixture runs 49035285077 and 49035339615 passed the expanded menu/theme checks.
+
+This is harness and fixture progress, not a dual-mode boot result. The active candidate workflow still labels and builds a single hybrid test ISO and does not set `TV_UNROOTED_PAYLOAD` or `TV_EXPECT_DUAL_BOOT=1`; consequently the new unrooted boot and visual-comparison paths are not exercised by the current runs. Runs 49035148424, 49035285147, 49035402191 and 49036032710 were still executing their single-payload virtual-install step when checked. Do not count any of them as dual-mode evidence even if they later pass.
+
+There is still no production Android 17 unrooted payload, no verified unrooted ordinary-app/ADB root result, no separate-data persistence result, and no physical Lenovo or AK47Sports result from these changes.
+
