@@ -2293,7 +2293,7 @@ index a3c4198..a5412d2 100644
              // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
              // only; getActivityBanner falls back to the application banner when the activity has none.
 diff --git a/lib/flauncher.dart b/lib/flauncher.dart
-index 5b78ce3..5671684 100644
+index 5b78ce3..0025fb6 100644
 --- a/lib/flauncher.dart
 +++ b/lib/flauncher.dart
 @@ -16,6 +16,7 @@
@@ -2321,7 +2321,7 @@ index 5b78ce3..5671684 100644
 +          minimumHeight: favoriteApps.isNotEmpty || showWatchNextSection
 +              ? max(0.0, MediaQuery.of(context).size.height -
 +                  MediaQuery.of(context).padding.top - kToolbarHeight -
-+                  (reserveWatchNextSpace ? watchNextSpace : 150))
++                  (reserveWatchNextSpace ? watchNextSpace : 185))
 +              : 0,
 +        )),
          if (favoriteApps.isNotEmpty || showWatchNextSection) ...[
