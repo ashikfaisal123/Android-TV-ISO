@@ -2293,7 +2293,7 @@ index a3c4198..a5412d2 100644
              // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
              // only; getActivityBanner falls back to the application banner when the activity has none.
 diff --git a/lib/flauncher.dart b/lib/flauncher.dart
-index 5b78ce3..e66e140 100644
+index 5b78ce3..5671684 100644
 --- a/lib/flauncher.dart
 +++ b/lib/flauncher.dart
 @@ -16,6 +16,7 @@
@@ -2312,14 +2312,42 @@ index 5b78ce3..e66e140 100644
      }
    }
  
-@@ -341,6 +343,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
+@@ -302,18 +304,15 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
+     return CustomScrollView(
+       controller: _scrollController,
+       slivers: [
++        SliverToBoxAdapter(child: HomeWidgetShelf(
++          onFocused: _onHomeSectionFocused,
++          minimumHeight: favoriteApps.isNotEmpty || showWatchNextSection
++              ? max(0.0, MediaQuery.of(context).size.height -
++                  MediaQuery.of(context).padding.top - kToolbarHeight -
++                  (reserveWatchNextSpace ? watchNextSpace : 150))
++              : 0,
++        )),
+         if (favoriteApps.isNotEmpty || showWatchNextSection) ...[
+-          SliverToBoxAdapter(
+-            child: SizedBox(
+-              height: max(
+-                0.0,
+-                MediaQuery.of(context).size.height -
+-                    MediaQuery.of(context).padding.top -
+-                    kToolbarHeight -
+-                    (reserveWatchNextSpace ? watchNextSpace : 150),
+-              ),
+-            ),
+-          ),
+           if (showWatchNextSection)
+             SliverToBoxAdapter(
+               child: RepaintBoundary(
+@@ -335,7 +334,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
+                     favoritesCategory!,
+                     favoriteApps,
+                     appsService,
+-                    handleUpNavigationToSettings: !reserveWatchNextSpace,
++                    handleUpNavigationToSettings: false,
+                   ),
+                 ),
                ),
-             ),
-         ],
-+        const SliverToBoxAdapter(child: HomeWidgetShelf()),
-         ..._buildSectionSlivers(
-           otherSections,
-           firstCategoryAlreadyFound: favoriteApps.isNotEmpty || reserveWatchNextSpace,
 diff --git a/lib/widgets/settings/settings_panel.dart b/lib/widgets/settings/settings_panel.dart
 index e262880..9010f99 100644
 --- a/lib/widgets/settings/settings_panel.dart
@@ -2381,13 +2409,14 @@ index e1a38e2..d1a8cb7 100644
                    leading: const Icon(Icons.settings_outlined),
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..e1d1982
+index 0000000..242d8ce
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,487 @@
+@@ -0,0 +1,1176 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
++import 'dart:math' as math;
 +
 +import 'package:flutter/material.dart';
 +import 'package:flutter/services.dart';
@@ -2424,7 +2453,6 @@ index 0000000..e1d1982
 +
 +class _HomeWidgetSettingsState extends State<HomeWidgetSettings> {
 +  SharedPreferences? _prefs;
-+  final _city = TextEditingController();
 +  bool _busy = false;
 +
 +  @override
@@ -2432,15 +2460,8 @@ index 0000000..e1d1982
 +    super.initState();
 +    SharedPreferences.getInstance().then((prefs) {
 +      if (!mounted) return;
-+      _city.text = prefs.getString(_cityKey) ?? '';
 +      setState(() => _prefs = prefs);
 +    });
-+  }
-+
-+  @override
-+  void dispose() {
-+    _city.dispose();
-+    super.dispose();
 +  }
 +
 +  Future<void> _update(Future<bool> result) async {
@@ -2517,17 +2538,10 @@ index 0000000..e1d1982
 +                prefs.setInt('arc_widget_opacity_${entry.key}', value),
 +              ),
 +            ),
-+            if (entry.key == 'weather') ...[
-+              TextField(
-+                controller: _city,
-+                decoration: const InputDecoration(labelText: 'Weather city'),
-+              ),
-+              TextButton(
-+                onPressed: () =>
-+                    _update(prefs.setString(_cityKey, _city.text.trim())),
-+                child: const Text('Save city'),
-+              ),
-+            ],
++            TextButton(
++              onPressed: () => _editWidget(context, prefs, entry.key),
++              child: Text('Customize ' + entry.value.$1),
++            ),
 +            if (entry.key == 'photos')
 +              TextButton(
 +                onPressed: _busy ? null : _addPhoto,
@@ -2571,8 +2585,516 @@ index 0000000..e1d1982
 +  );
 +}
 +
++const _themes = {
++  'Arc': (Color(0xff101c2b), Color(0xff82e6dc)),
++  'Monochrome': (Color(0xff202020), Color(0xffeeeeee)),
++  'Aurora': (Color(0xff271643), Color(0xffd0a9ff)),
++  'Amber': (Color(0xff392414), Color(0xffffca83)),
++};
++const _styles = {
++  'clock': ['Digital', 'Analog', 'Split', 'Terminal'],
++  'weather': ['Conditions', 'Five days', 'Details'],
++  'system': ['Bars', 'Meter', 'Percentage'],
++  'music': ['Transport', 'Play only', 'Track skip'],
++  'photos': ['Fill', 'Fit', 'Still'],
++  'date': ['Full date', 'Day tile', 'ISO'],
++};
++
++String _option(
++  SharedPreferences prefs,
++  String id,
++  String key,
++  String fallback,
++) => prefs.getString('arc_widget_${key}_$id') ?? fallback;
++
++Future<void> _saveWidget(Future<bool> result) async {
++  if (await result) _homeWidgets.notifyListeners();
++}
++
++Future<void> _editWidget(
++  BuildContext context,
++  SharedPreferences prefs,
++  String id,
++) => showDialog<void>(
++  context: context,
++  builder: (context) => StatefulBuilder(
++    builder: (context, refresh) {
++      final enabled = prefs.getStringList(_enabledKey) ?? [];
++      Future<void> save(Future<bool> result) async {
++        await _saveWidget(result);
++        if (context.mounted) refresh(() {});
++      }
++
++      Widget choice(
++        String label,
++        String key,
++        List<String> options, {
++        String? target,
++      }) {
++        final item = target ?? id;
++        return _WidgetChoice(
++          label: label,
++          options: options,
++          value: _option(prefs, item, key, options.first),
++          onChanged: (value) =>
++              save(prefs.setString('arc_widget_${key}_$item', value)),
++        );
++      }
++
++      return AlertDialog(
++        title: Text('Customize ${_catalog[id]!.$1}'),
++        content: SizedBox(
++          width: 460,
++          child: ListView(
++            shrinkWrap: true,
++            children: [
++              choice(
++                id == 'clock' ? 'Watch face' : 'Style',
++                'style',
++                _styles[id]!,
++              ),
++              choice('Theme', 'theme', _themes.keys.toList()),
++              choice('Shape', 'shape', const ['Rounded', 'Square', 'Pill']),
++              choice('Size', 'size', const [
++                'Medium',
++                'Small',
++                'Wide',
++                'Large',
++              ]),
++              if (enabled.length > 1)
++                _WidgetChoice(
++                  label: 'Position',
++                  value: '${enabled.indexOf(id) + 1}',
++                  options: [
++                    for (var i = 0; i < enabled.length; i++) '${i + 1}',
++                  ],
++                  onChanged: (value) => save(
++                    prefs.setStringList(
++                      _enabledKey,
++                      [...enabled]
++                        ..remove(id)
++                        ..insert(int.parse(value) - 1, id),
++                    ),
++                  ),
++                ),
++              choice('Shelf alignment', 'alignment', const [
++                'Left',
++                'Center',
++                'Right',
++              ], target: 'shelf'),
++              if (id == 'clock')
++                choice('Time format', 'format', const [
++                  'System',
++                  '12 hour',
++                  '24 hour',
++                ]),
++              if (id == 'photos')
++                choice('Slide interval', 'interval', const [
++                  '12 sec',
++                  '6 sec',
++                  '30 sec',
++                  '60 sec',
++                ]),
++              if (id == 'weather') ...[
++                choice('Units', 'units', const ['Celsius', 'Fahrenheit']),
++                _WidgetChoice(
++                  label: 'Location',
++                  value: prefs.getString(_cityKey) ?? 'Choose city',
++                  onPressed: () async {
++                    final place = await showDialog<Map<String, dynamic>>(
++                      context: context,
++                      builder: (_) => const _WeatherLocation(),
++                    );
++                    if (place == null) return;
++                    await prefs.setString(
++                      'arc_weather_place',
++                      jsonEncode(place),
++                    );
++                    await save(prefs.setString(_cityKey, _placeName(place)));
++                  },
++                ),
++              ],
++              _OpacityButtons(
++                opacity: prefs.getInt('arc_widget_opacity_$id') ?? 35,
++                change: (value) =>
++                    save(prefs.setInt('arc_widget_opacity_$id', value)),
++              ),
++            ],
++          ),
++        ),
++        actions: [
++          TextButton(
++            onPressed: () => Navigator.pop(context),
++            child: const Text('Done'),
++          ),
++        ],
++      );
++    },
++  ),
++);
++
++class _WidgetChoice extends StatelessWidget {
++  final String label, value;
++  final List<String> options;
++  final ValueChanged<String>? onChanged;
++  final VoidCallback? onPressed;
++  const _WidgetChoice({
++    required this.label,
++    required this.value,
++    this.options = const [],
++    this.onChanged,
++    this.onPressed,
++  });
++
++  @override
++  Widget build(BuildContext context) => Padding(
++    padding: const EdgeInsets.only(bottom: 6),
++    child: OutlinedButton(
++      onPressed:
++          onPressed ??
++          () async {
++            final result = await showDialog<String>(
++              context: context,
++              builder: (context) => SimpleDialog(
++                title: Text(label),
++                children: [
++                  for (final option in options)
++                    TextButton(
++                      autofocus: option == value,
++                      onPressed: () => Navigator.pop(context, option),
++                      child: Text(option == value ? '$option   ✓' : option),
++                    ),
++                ],
++              ),
++            );
++            if (result != null && context.mounted) onChanged?.call(result);
++          },
++      child: Row(
++        children: [
++          Expanded(child: Text(label)),
++          Flexible(
++            child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
++          ),
++          const Icon(Icons.chevron_right),
++        ],
++      ),
++    ),
++  );
++}
++
++Future<Map<String, dynamic>> _weatherJson(Uri uri) async {
++  final client = http.Client();
++  try {
++    final response = await client.get(uri).timeout(const Duration(seconds: 12));
++    if (response.statusCode != 200)
++      throw HttpException('Weather HTTP ${response.statusCode}');
++    return jsonDecode(response.body) as Map<String, dynamic>;
++  } finally {
++    client.close();
++  }
++}
++
++Future<List<Map<String, dynamic>>> _places(String query) async {
++  final data = await _weatherJson(
++    Uri.https('geocoding-api.open-meteo.com', '/v1/search', {
++      'name': query,
++      'count': '6',
++      'language': 'en',
++    }),
++  );
++  return (data['results'] as List? ?? []).cast<Map<String, dynamic>>();
++}
++
++String _placeName(Map<String, dynamic> place) => [
++  place['name'],
++  place['admin1'],
++  place['country'],
++].whereType<String>().toSet().join(', ');
++
++class _WeatherLocation extends StatefulWidget {
++  const _WeatherLocation();
++  @override
++  State<_WeatherLocation> createState() => _WeatherLocationState();
++}
++
++class _WeatherLocationState extends State<_WeatherLocation> {
++  final _query = TextEditingController();
++  bool _busy = false;
++  String? _status;
++  List<Map<String, dynamic>> _results = [];
++  Future<void> _search() async {
++    if (_busy) return;
++    final query = _query.text.trim();
++    if (query.length < 2) {
++      setState(() => _status = 'Enter a city or postal code.');
++      return;
++    }
++    FocusScope.of(context).unfocus();
++    setState(() {
++      _busy = true;
++      _status = null;
++      _results = [];
++    });
++    try {
++      final results = await _places(query);
++      if (mounted)
++        setState(() {
++          _results = results;
++          if (results.isEmpty) _status = 'No matching locations.';
++        });
++    } catch (_) {
++      if (mounted)
++        setState(
++          () => _status =
++              'Location search failed. Check the connection and try again.',
++        );
++    } finally {
++      if (mounted) setState(() => _busy = false);
++    }
++  }
++
++  @override
++  void dispose() {
++    _query.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) => AlertDialog(
++    title: const Text('Weather location'),
++    content: SizedBox(
++      width: 460,
++      child: ListView(
++        shrinkWrap: true,
++        children: [
++          TextField(
++            controller: _query,
++            autofocus: true,
++            decoration: const InputDecoration(labelText: 'City or postal code'),
++            onSubmitted: (_) => _search(),
++          ),
++          OutlinedButton(
++            onPressed: _busy ? null : _search,
++            child: Text(_busy ? 'Searching…' : 'Search'),
++          ),
++          if (_status != null) Text(_status!),
++          for (var i = 0; i < _results.length; i++)
++            TextButton(
++              autofocus: i == 0,
++              onPressed: () => Navigator.pop(context, _results[i]),
++              child: Text(_placeName(_results[i])),
++            ),
++        ],
++      ),
++    ),
++    actions: [
++      TextButton(
++        onPressed: () => Navigator.pop(context),
++        child: const Text('Cancel'),
++      ),
++    ],
++  );
++}
++
++class _ClockFace extends StatelessWidget {
++  final DateTime now;
++  final String style, format;
++  final Color accent;
++  const _ClockFace({
++    required this.now,
++    required this.style,
++    required this.format,
++    required this.accent,
++  });
++  @override
++  Widget build(BuildContext context) {
++    final time = switch (format) {
++      '12 hour' => DateFormat('h:mm a').format(now),
++      '24 hour' => DateFormat.Hm().format(now),
++      _ => MaterialLocalizations.of(context).formatTimeOfDay(
++        TimeOfDay.fromDateTime(now),
++        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
++      ),
++    };
++    if (style == 'Analog')
++      return Row(
++        children: [
++          SizedBox.square(
++            dimension: 66,
++            child: CustomPaint(painter: _ClockPainter(now, accent)),
++          ),
++          const SizedBox(width: 10),
++          Flexible(child: Text(time)),
++        ],
++      );
++    return FittedBox(
++      fit: BoxFit.scaleDown,
++      child: style == 'Split'
++          ? Row(
++              children: [
++                for (final part in time.split(':'))
++                  Container(
++                    margin: const EdgeInsets.only(right: 5),
++                    padding: const EdgeInsets.all(6),
++                    decoration: BoxDecoration(
++                      color: Colors.black45,
++                      borderRadius: BorderRadius.circular(5),
++                    ),
++                    child: Text(
++                      part,
++                      style: TextStyle(
++                        color: accent,
++                        fontSize: 27,
++                        fontWeight: FontWeight.bold,
++                      ),
++                    ),
++                  ),
++              ],
++            )
++          : Text(
++              style == 'Terminal' ? '> $time' : time,
++              style: TextStyle(
++                color: accent,
++                fontSize: 34,
++                fontWeight: FontWeight.w600,
++                fontFamily: style == 'Terminal' ? 'monospace' : null,
++              ),
++            ),
++    );
++  }
++}
++
++class _ClockPainter extends CustomPainter {
++  final DateTime time;
++  final Color color;
++  _ClockPainter(this.time, this.color);
++  @override
++  void paint(Canvas canvas, Size size) {
++    final center = size.center(Offset.zero);
++    final radius = size.shortestSide / 2;
++    final paint = Paint()
++      ..color = color
++      ..strokeCap = StrokeCap.round;
++    Offset point(double fraction, double length) {
++      final angle = fraction * 2 * math.pi - math.pi / 2;
++      return center +
++          Offset(math.cos(angle), math.sin(angle)) * radius * length;
++    }
++
++    for (var i = 0; i < 12; i++) {
++      canvas.drawLine(
++        point(i / 12, .82),
++        point(i / 12, .95),
++        paint..strokeWidth = 2,
++      );
++    }
++    canvas.drawLine(
++      center,
++      point((time.hour + time.minute / 60) / 12, .49),
++      paint..strokeWidth = 4,
++    );
++    canvas.drawLine(
++      center,
++      point(time.minute / 60, .72),
++      paint..strokeWidth = 2.5,
++    );
++    canvas.drawCircle(center, 3, paint);
++  }
++
++  @override
++  bool shouldRepaint(_ClockPainter oldDelegate) =>
++      oldDelegate.time.hour != time.hour ||
++      oldDelegate.time.minute != time.minute ||
++      oldDelegate.color != color;
++}
++
++class _ForecastCard extends StatelessWidget {
++  final Map<String, dynamic> data;
++  final String place, units, style;
++  final bool cached;
++  final Color accent;
++  const _ForecastCard({
++    required this.data,
++    required this.place,
++    required this.units,
++    required this.style,
++    required this.cached,
++    required this.accent,
++  });
++  @override
++  Widget build(BuildContext context) {
++    final current = data['current'] as Map;
++    final daily = data['daily'] as Map;
++    final unit = units == 'Fahrenheit' ? 'F' : 'C';
++    String temp(Object? value) => value is num ? '${value.round()}°' : '–';
++    final conditions = switch (current['weather_code']) {
++      0 => 'Clear',
++      1 || 2 || 3 => 'Cloudy',
++      45 || 48 => 'Fog',
++      51 || 53 || 55 || 56 || 57 => 'Drizzle',
++      71 || 73 || 75 || 77 || 85 || 86 => 'Snow',
++      95 || 96 || 99 => 'Thunderstorms',
++      null => 'Conditions unavailable',
++      _ => 'Rain',
++    };
++    final dates = daily['time'] as List? ?? [];
++    final highs = daily['temperature_2m_max'] as List? ?? [];
++    final lows = daily['temperature_2m_min'] as List? ?? [];
++    final days = math.min(dates.length, math.min(highs.length, lows.length));
++    return Column(
++      crossAxisAlignment: CrossAxisAlignment.start,
++      children: [
++        Text(
++          "$place · ${temp(current['temperature_2m'])}$unit",
++          maxLines: 1,
++          overflow: TextOverflow.ellipsis,
++          style: TextStyle(
++            color: accent,
++            fontSize: 20,
++            fontWeight: FontWeight.bold,
++          ),
++        ),
++        if (style == 'Five days' && days > 0)
++          Row(
++            children: [
++              for (var i = 0; i < days; i++)
++                Expanded(
++                  child: Text(
++                    "${DateFormat.E().format(DateTime.parse(dates[i] as String))}\n${temp(highs[i])}/${temp(lows[i])}",
++                    textAlign: TextAlign.center,
++                    maxLines: 2,
++                    style: const TextStyle(fontSize: 11),
++                  ),
++                ),
++            ],
++          )
++        else
++          Text(
++            style == 'Details'
++                ? "$conditions · ${current['relative_humidity_2m'] ?? '–'}% humidity\nWind ${current['wind_speed_10m'] ?? '–'} km/h"
++                : "$conditions · Feels ${temp(current['apparent_temperature'])}$unit",
++            maxLines: 2,
++            overflow: TextOverflow.ellipsis,
++          ),
++        Text(
++          cached ? 'Open-Meteo · Saved forecast' : 'Open-Meteo',
++          maxLines: 1,
++          overflow: TextOverflow.ellipsis,
++          style: const TextStyle(fontSize: 11),
++        ),
++      ],
++    );
++  }
++}
++
 +class HomeWidgetShelf extends StatefulWidget {
-+  const HomeWidgetShelf({super.key});
++  final double minimumHeight;
++  final VoidCallback onFocused;
++  const HomeWidgetShelf({
++    super.key,
++    required this.minimumHeight,
++    required this.onFocused,
++  });
 +
 +  @override
 +  State<HomeWidgetShelf> createState() => _HomeWidgetShelfState();
@@ -2586,14 +3108,14 @@ index 0000000..e1d1982
 +    future: _prefs,
 +    builder: (context, snapshot) {
 +      final prefs = snapshot.data;
-+      if (prefs == null) return const SizedBox.shrink();
++      if (prefs == null) return SizedBox(height: widget.minimumHeight);
 +      return ListenableBuilder(
 +        listenable: _homeWidgets,
 +        builder: (context, _) {
 +          final enabled = (prefs.getStringList(_enabledKey) ?? [])
 +              .where(_catalog.containsKey)
 +              .toList();
-+          if (enabled.isEmpty) return const SizedBox.shrink();
++          if (enabled.isEmpty) return SizedBox(height: widget.minimumHeight);
 +          return LayoutBuilder(
 +            builder: (context, constraints) {
 +              final columns = constraints.maxWidth >= 780
@@ -2601,27 +3123,57 @@ index 0000000..e1d1982
 +                  : constraints.maxWidth >= 480
 +                  ? 2
 +                  : 1;
-+              final width =
-+                  (constraints.maxWidth - 48 - (columns - 1) * 12) / columns;
-+              return Padding(
++              final available = constraints.maxWidth - 48;
++              final width = (available - (columns - 1) * 12) / columns;
++              return Container(
++                constraints: BoxConstraints(minHeight: widget.minimumHeight),
++                alignment: Alignment.topCenter,
 +                padding: const EdgeInsets.fromLTRB(24, 6, 24, 12),
-+                child: Wrap(
-+                  spacing: 12,
-+                  runSpacing: 12,
-+                  children: [
-+                    for (final id in enabled)
-+                      SizedBox(
-+                        width: width,
-+                        height: 132,
-+                        child: _WidgetCard(
++                child: SizedBox(
++                  width: available,
++                  child: Wrap(
++                    alignment: switch (_option(
++                      prefs,
++                      'shelf',
++                      'alignment',
++                      'Left',
++                    )) {
++                      'Center' => WrapAlignment.center,
++                      'Right' => WrapAlignment.end,
++                      _ => WrapAlignment.start,
++                    },
++                    spacing: 12,
++                    runSpacing: 12,
++                    children: [
++                      for (final id in enabled)
++                        SizedBox(
 +                          key: ValueKey(id),
-+                          id: id,
-+                          opacity: prefs.getInt('arc_widget_opacity_$id') ?? 35,
-+                          city: prefs.getString(_cityKey) ?? '',
-+                          photos: prefs.getStringList(_photoKey) ?? [],
++                          width: switch (_option(prefs, id, 'size', 'Medium')) {
++                            'Small' => math.min(
++                              available,
++                              math.max(195, width * .75),
++                            ),
++                            'Wide' ||
++                            'Large' => math.min(available, width * 1.65),
++                            _ => width,
++                          },
++                          height:
++                              _option(prefs, id, 'size', 'Medium') == 'Large'
++                              ? 204
++                              : 145,
++                          child: _WidgetCard(
++                            key: ValueKey(id),
++                            id: id,
++                            prefs: prefs,
++                            onFocused: widget.onFocused,
++                            opacity:
++                                prefs.getInt('arc_widget_opacity_$id') ?? 35,
++                            city: prefs.getString(_cityKey) ?? '',
++                            photos: prefs.getStringList(_photoKey) ?? [],
++                          ),
 +                        ),
-+                      ),
-+                  ],
++                    ],
++                  ),
 +                ),
 +              );
 +            },
@@ -2634,12 +3186,16 @@ index 0000000..e1d1982
 +
 +class _WidgetCard extends StatefulWidget {
 +  final String id;
++  final SharedPreferences prefs;
++  final VoidCallback onFocused;
 +  final int opacity;
 +  final String city;
 +  final List<String> photos;
 +  const _WidgetCard({
 +    super.key,
 +    required this.id,
++    required this.prefs,
++    required this.onFocused,
 +    required this.opacity,
 +    required this.city,
 +    required this.photos,
@@ -2650,19 +3206,28 @@ index 0000000..e1d1982
 +}
 +
 +class _WidgetCardState extends State<_WidgetCard> {
-+  Timer? _timer;
++  Timer? _timer, _hold;
++  bool _focused = false, _held = false, _editing = false;
++  int _weatherRequest = 0;
++  Map<String, dynamic>? _forecast;
++  bool _cached = false;
++  String _place = '';
++  String get _style =>
++      _option(widget.prefs, widget.id, 'style', _styles[widget.id]!.first);
++  late String _units;
 +  bool _sampling = false;
-+  int _photo = 0;
-+  String _weather = 'Enter a city in Add Widget';
++  int _photo = 0, _photoElapsed = 0;
++  String _weather = 'Loading weather…';
 +  final _samples = <double>[];
 +
 +  @override
 +  void initState() {
 +    super.initState();
++    _units = _option(widget.prefs, widget.id, 'units', 'Celsius');
 +    unawaited(_refresh());
 +    final seconds = switch (widget.id) {
 +      'weather' => 900,
-+      'photos' => 12,
++      'photos' => 6,
 +      'system' => 3,
 +      'music' => 0,
 +      _ => 15,
@@ -2677,53 +3242,96 @@ index 0000000..e1d1982
 +  @override
 +  void didUpdateWidget(covariant _WidgetCard oldWidget) {
 +    super.didUpdateWidget(oldWidget);
-+    if (widget.city != oldWidget.city && widget.id == 'weather')
++    final units = _option(widget.prefs, widget.id, 'units', 'Celsius');
++    if (widget.id == 'weather' &&
++        (widget.city != oldWidget.city || units != _units)) {
++      _units = units;
++      _forecast = null;
++      _weather = 'Loading weather…';
 +      unawaited(_refresh());
++    }
 +  }
 +
 +  @override
 +  void dispose() {
 +    _timer?.cancel();
++    _hold?.cancel();
 +    super.dispose();
 +  }
 +
 +  Future<void> _refresh() async {
 +    if (widget.id == 'weather') {
++      final request = ++_weatherRequest;
 +      final city = widget.city;
 +      if (city.isEmpty) {
-+        if (mounted) setState(() => _weather = 'Enter a city in Add Widget');
++        setState(() => _weather = 'Hold OK to choose a city');
 +        return;
 +      }
-+      String forecast;
++      final identity = '$city|$_units';
++      const cacheKey = 'arc_weather_cache';
 +      try {
-+        final search = await _getJson(
-+          Uri.https('geocoding-api.open-meteo.com', '/v1/search', {
-+            'name': city,
-+            'count': '1',
-+            'language': 'en',
++        if (_forecast == null) {
++          final saved = widget.prefs.getString(cacheKey);
++          if (saved != null) {
++            final cache = jsonDecode(saved) as Map;
++            if (cache['key'] == identity &&
++                cache['data'] is Map<String, dynamic>) {
++              setState(() {
++                _forecast = cache['data'] as Map<String, dynamic>;
++                _place = cache['name'] as String;
++                _cached = true;
++              });
++            }
++          }
++        }
++        final location = widget.prefs.getString('arc_weather_place');
++        final chosen = location == null
++            ? null
++            : jsonDecode(location) as Map<String, dynamic>;
++        final places = chosen != null && _placeName(chosen) == city
++            ? [chosen]
++            : await _places(city);
++        if (!mounted || request != _weatherRequest) return;
++        if (places.isEmpty) {
++          setState(
++            () => _weather = 'City not found. Hold OK to select a location.',
++          );
++          return;
++        }
++        final place = places.first;
++        final result = await _weatherJson(
++          Uri.https('api.open-meteo.com', '/v1/forecast', {
++            'latitude': '${place['latitude']}',
++            'longitude': '${place['longitude']}',
++            'current':
++                'temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,wind_speed_10m',
++            'daily': 'temperature_2m_max,temperature_2m_min',
++            'forecast_days': '5',
++            'timezone': 'auto',
++            'temperature_unit': _units == 'Fahrenheit'
++                ? 'fahrenheit'
++                : 'celsius',
 +          }),
 +        );
-+        final places = search['results'] as List?;
-+        if (places == null || places.isEmpty) {
-+          forecast = 'City not found';
-+        } else {
-+          final place = places.first as Map;
-+          final report = await _getJson(
-+            Uri.https('api.open-meteo.com', '/v1/forecast', {
-+              'latitude': '${place['latitude']}',
-+              'longitude': '${place['longitude']}',
-+              'current': 'temperature_2m,apparent_temperature',
-+              'timezone': 'auto',
-+            }),
-+          );
-+          final now = report['current'] as Map;
-+          forecast =
-+              "${place['name']}  ${(now['temperature_2m'] as num).round()}°C\nFeels like ${(now['apparent_temperature'] as num).round()}°C · Open-Meteo";
-+        }
++        if (result['current'] is! Map || result['daily'] is! Map)
++          throw const FormatException('Incomplete forecast');
++        if (!mounted || request != _weatherRequest) return;
++        setState(() {
++          _forecast = result;
++          _place = '${place['name']}';
++          _cached = false;
++        });
++        await widget.prefs.setString(
++          cacheKey,
++          jsonEncode({'key': identity, 'data': result, 'name': _place}),
++        );
 +      } catch (_) {
-+        forecast = 'Weather is temporarily unavailable';
++        if (mounted && request == _weatherRequest)
++          setState(() {
++            _weather = 'Weather connection failed. Hold OK to retry.';
++            _cached = true;
++          });
 +      }
-+      if (mounted && widget.city == city) setState(() => _weather = forecast);
 +    } else if (widget.id == 'system') {
 +      if (_sampling) return;
 +      _sampling = true;
@@ -2741,17 +3349,62 @@ index 0000000..e1d1982
 +      }
 +    } else if (mounted) {
 +      setState(() {
-+        if (widget.id == 'photos' && widget.photos.isNotEmpty)
-+          _photo = (_photo + 1) % widget.photos.length;
++        if (widget.id == 'photos' &&
++            widget.photos.isNotEmpty &&
++            _style != 'Still') {
++          final interval =
++              int.tryParse(
++                _option(
++                  widget.prefs,
++                  'photos',
++                  'interval',
++                  '12 sec',
++                ).split(' ').first,
++              ) ??
++              12;
++          _photoElapsed += 6;
++          if (_photoElapsed >= interval) {
++            _photoElapsed -= interval;
++            _photo = (_photo + 1) % widget.photos.length;
++          }
++        }
 +      });
 +    }
 +  }
 +
-+  Future<Map<String, dynamic>> _getJson(Uri uri) async {
-+    final response = await http.get(uri).timeout(const Duration(seconds: 8));
-+    if (response.statusCode != 200)
-+      throw HttpException('Weather HTTP ${response.statusCode}');
-+    return jsonDecode(response.body) as Map<String, dynamic>;
++  Future<void> _openEditor() async {
++    if (!mounted || _editing) return;
++    _editing = true;
++    try {
++      await _editWidget(context, widget.prefs, widget.id);
++      if (mounted && widget.id == 'weather') unawaited(_refresh());
++    } finally {
++      _editing = false;
++    }
++  }
++
++  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
++    if (!node.hasPrimaryFocus ||
++        !const [
++          LogicalKeyboardKey.select,
++          LogicalKeyboardKey.enter,
++          LogicalKeyboardKey.numpadEnter,
++          LogicalKeyboardKey.gameButtonA,
++          LogicalKeyboardKey.space,
++        ].contains(event.logicalKey))
++      return KeyEventResult.ignored;
++    if (event is KeyDownEvent) {
++      _held = false;
++      _hold?.cancel();
++      _hold = Timer(const Duration(milliseconds: 500), () {
++        _held = true;
++        unawaited(_openEditor());
++      });
++    } else if (event is KeyUpEvent) {
++      _hold?.cancel();
++      if (!_held) unawaited(_openEditor());
++    }
++    return KeyEventResult.handled;
 +  }
 +
 +  Widget _mediaButton(String label, IconData icon, String action) => IconButton(
@@ -2766,29 +3419,59 @@ index 0000000..e1d1982
 +  Widget build(BuildContext context) {
 +    final title = _catalog[widget.id]!;
 +    final now = DateTime.now();
++    final (background, accent) =
++        _themes[_option(widget.prefs, widget.id, 'theme', 'Arc')] ??
++        _themes['Arc']!;
++    final radius = switch (_option(
++      widget.prefs,
++      widget.id,
++      'shape',
++      'Rounded',
++    )) {
++      'Square' => 2.0,
++      'Pill' => 35.0,
++      _ => 14.0,
++    };
 +    final Widget content = switch (widget.id) {
-+      'clock' => Text(
-+        MaterialLocalizations.of(
-+          context,
-+        ).formatTimeOfDay(TimeOfDay.fromDateTime(now)),
-+        style: const TextStyle(
-+          fontSize: 32,
-+          color: Colors.white,
-+          fontWeight: FontWeight.w600,
-+        ),
++      'clock' => _ClockFace(
++        now: now,
++        style: _style,
++        accent: accent,
++        format: _option(widget.prefs, widget.id, 'format', 'System'),
 +      ),
 +      'date' => Text(
-+        DateFormat.yMMMMEEEEd().format(now),
++        switch (_style) {
++          'Day tile' => DateFormat('EEE · d').format(now),
++          'ISO' => DateFormat('yyyy-MM-dd').format(now),
++          _ => DateFormat.yMMMMEEEEd().format(now),
++        },
 +        maxLines: 2,
 +        overflow: TextOverflow.ellipsis,
++        style: TextStyle(
++          color: accent,
++          fontSize: _style == 'Day tile' ? 25 : 16,
++        ),
 +      ),
-+      'weather' => Text(_weather, maxLines: 3, overflow: TextOverflow.ellipsis),
++      'weather' =>
++        _forecast == null
++            ? Text(_weather, maxLines: 3, overflow: TextOverflow.ellipsis)
++            : _ForecastCard(
++                data: _forecast!,
++                place: _place,
++                units: _units,
++                cached: _cached,
++                style: _style,
++                accent: accent,
++              ),
 +      'music' => Row(
 +        mainAxisSize: MainAxisSize.min,
 +        children: [
-+          _mediaButton('Previous track', Icons.skip_previous, 'previous'),
-+          _mediaButton('Play or pause', Icons.play_arrow, 'playPause'),
-+          _mediaButton('Next track', Icons.skip_next, 'next'),
++          if (_style != 'Play only')
++            _mediaButton('Previous track', Icons.skip_previous, 'previous'),
++          if (_style != 'Track skip')
++            _mediaButton('Play or pause', Icons.play_arrow, 'playPause'),
++          if (_style != 'Play only')
++            _mediaButton('Next track', Icons.skip_next, 'next'),
 +        ],
 +      ),
 +      'photos' =>
@@ -2800,7 +3483,7 @@ index 0000000..e1d1982
 +                  child: Image.file(
 +                    File(widget.photos[_photo % widget.photos.length]),
 +                    width: double.infinity,
-+                    fit: BoxFit.cover,
++                    fit: _style == 'Fit' ? BoxFit.contain : BoxFit.cover,
 +                    cacheWidth: 640,
 +                    errorBuilder: (_, _, _) =>
 +                        const Center(child: Text('Photo unavailable')),
@@ -2815,57 +3498,91 @@ index 0000000..e1d1982
 +                children: [
 +                  Text('RAM used ${(_samples.last * 100).round()}%'),
 +                  const SizedBox(height: 6),
-+                  SizedBox(
-+                    height: 27,
-+                    child: Row(
-+                      crossAxisAlignment: CrossAxisAlignment.end,
-+                      children: [
-+                        for (final sample in _samples)
-+                          Expanded(
-+                            child: Container(
-+                              height: 2 + 25 * sample,
-+                              margin: const EdgeInsets.only(right: 2),
-+                              decoration: BoxDecoration(
-+                                color: const Color(0xff82e6dc),
-+                                borderRadius: BorderRadius.circular(2),
++                  if (_style == 'Meter')
++                    LinearProgressIndicator(
++                      value: _samples.last,
++                      color: accent,
++                    ),
++                  if (_style == 'Bars')
++                    SizedBox(
++                      height: 27,
++                      child: Row(
++                        crossAxisAlignment: CrossAxisAlignment.end,
++                        children: [
++                          for (final sample in _samples)
++                            Expanded(
++                              child: Container(
++                                height: 2 + 25 * sample,
++                                margin: const EdgeInsets.only(right: 2),
++                                decoration: BoxDecoration(
++                                  color: accent,
++                                  borderRadius: BorderRadius.circular(2),
++                                ),
 +                              ),
 +                            ),
-+                          ),
-+                      ],
++                        ],
++                      ),
 +                    ),
-+                  ),
 +                ],
 +              ),
 +    };
-+    return DecoratedBox(
-+      decoration: BoxDecoration(
-+        color: const Color(
-+          0xff101c2b,
-+        ).withValues(alpha: widget.opacity.clamp(0, 100) / 100),
-+        borderRadius: BorderRadius.circular(12),
-+        border: Border.all(color: Colors.white.withValues(alpha: .16)),
-+      ),
-+      child: Padding(
-+        padding: const EdgeInsets.all(12),
-+        child: DefaultTextStyle(
-+          style: const TextStyle(
-+            color: Colors.white,
-+            fontSize: 16,
-+            shadows: [Shadow(color: Colors.black, blurRadius: 5)],
++    return Focus(
++      onKeyEvent: _handleKey,
++      onFocusChange: (focused) {
++        if (focused) {
++          widget.onFocused();
++          Scrollable.ensureVisible(
++            context,
++            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
++          );
++        } else {
++          _hold?.cancel();
++        }
++        if (mounted) setState(() => _focused = focused);
++      },
++      child: GestureDetector(
++        onTap: _openEditor,
++        onLongPress: _openEditor,
++        child: DecoratedBox(
++          decoration: BoxDecoration(
++            color: background.withValues(
++              alpha: widget.opacity.clamp(0, 100) / 100,
++            ),
++            borderRadius: BorderRadius.circular(radius),
++            border: Border.all(
++              color: _focused ? accent : Colors.white24,
++              width: _focused ? 2 : 1,
++            ),
 +          ),
-+          child: Column(
-+            crossAxisAlignment: CrossAxisAlignment.start,
-+            children: [
-+              Row(
++          child: Padding(
++            padding: const EdgeInsets.all(12),
++            child: DefaultTextStyle(
++              style: const TextStyle(
++                color: Colors.white,
++                fontSize: 16,
++                shadows: [Shadow(color: Colors.black, blurRadius: 5)],
++              ),
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
 +                children: [
-+                  Icon(title.$2, size: 17, color: const Color(0xff82e6dc)),
-+                  const SizedBox(width: 7),
-+                  Text(title.$1),
++                  Row(
++                    children: [
++                      Icon(title.$2, size: 17, color: accent),
++                      const SizedBox(width: 7),
++                      Expanded(
++                        child: Text(
++                          title.$1,
++                          maxLines: 1,
++                          overflow: TextOverflow.ellipsis,
++                        ),
++                      ),
++                    ],
++                  ),
++                  const SizedBox(height: 7),
++                  content,
 +                ],
 +              ),
-+              const SizedBox(height: 7),
-+              content,
-+            ],
++            ),
 +          ),
 +        ),
 +      ),
