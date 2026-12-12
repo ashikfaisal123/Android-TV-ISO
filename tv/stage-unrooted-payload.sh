@@ -14,10 +14,9 @@ cleanup() {
 trap cleanup EXIT
 sudo mount -o loop,ro "$payload/system.img" "$mounted"
 sudo python3 ../tv/check-unrooted-system.py "$mounted"
-for name in arc-tv.apk arc-icon-match-shortcut.apk; do
-    sudo cmp "$profile/$name" "$mounted/system/etc/tv-apks/$name"
-done
-sudo cmp apks/arcticons.apk "$mounted/system/etc/tv-apks/arcticons.apk"
+sudo cmp "$profile/arc-tv.apk" "$mounted/system/app/ArcTvHome/ArcTvHome.apk"
+sudo cmp "$profile/arc-icon-match-shortcut.apk" "$mounted/system/app/ArcIconMatchShortcut/ArcIconMatchShortcut.apk"
+sudo cmp apks/arcticons.apk "$mounted/system/app/ArcTvArcticons/ArcTvArcticons.apk"
 sudo diff -qr "$profile/wallpapers" "$mounted/system/etc/tv-apks/arc-wallpapers"
 sudo diff -qr "$profile/arc-banners" "$mounted/system/etc/tv-apks/arc-banners"
 for overlay in TvFullscreen TvHideNavigation TvBootOwner; do
