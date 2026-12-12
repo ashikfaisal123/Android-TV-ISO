@@ -47,3 +47,11 @@ The companion single-payload run 49002351181 built the 5.44 GB hybrid ISO, produ
 
 These runs add no physical Lenovo result: neither installed mode has completed two ISO-detached hardware boots, the production unrooted root state and separate persistent userdata remain unverified, and AK47Sports launch, listings, and playback on the installed Android 17 unrooted target remain pending.
 
+## CI checkpoint: rooted-base recovery
+
+At descendant `32fb7e764219ac0e591b064bb67e08d5aae6c09c`, GitHub Actions run 49025057343 restored the pinned rooted CapivaOS base from the installer build cache, verified SHA-256 `0c86cb65f63a266043e9f3907fb7d01d792aadd8856c6b8d0871a326168252cb`, and exported a 4,831,660,032-byte `base.iso` CI artifact. GitHub reports that intermediate artifact expires on 2026-12-19 at 20:59:31 UTC. It is only the rooted source payload, not a dual-mode installer or final release, so no download is promoted.
+
+The two preceding source-preparation descendants added the pinned PcFiles network-library sources and a narrowly scoped zstd visibility patch needed by the PC container service. Installed-layout runs 49006796730 and 49007173934 both passed, including application of the updated production device-tree patch. These checks demonstrate that the source patch remains mechanically applicable; they do not demonstrate a successful Android 17 production build or boot.
+
+No new VM or hardware boot evidence was produced. The production unrooted PC payload, two ISO-detached boots per installed mode, isolated persistent data, production root-state checks, retained recovery/Arc behavior, and installed-target AK47Sports launch/listings/playback tests remain pending.
+
