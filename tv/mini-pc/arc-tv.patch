@@ -2325,10 +2325,10 @@ index e1a38e2..d1a8cb7 100644
                    leading: const Icon(Icons.settings_outlined),
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..10a6270
+index 0000000..39871e0
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,2806 @@
+@@ -0,0 +1,2823 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
@@ -2390,7 +2390,9 @@ index 0000000..10a6270
 +      padding: const EdgeInsets.all(20),
 +      children: [
 +        Text('Add Widget', style: Theme.of(context).textTheme.headlineSmall),
-+        const Text('On Home, hold OK on a widget to customize it.'),
++        const Text(
++          'On Home, hold OK to move a widget. Press OK twice for options.',
++        ),
 +        for (final entry in _catalog.entries) ...[
 +          OutlinedButton.icon(
 +            autofocus: entry.key == 'clock',
@@ -2579,11 +2581,13 @@ index 0000000..10a6270
 +                'Wide',
 +                'Large',
 +              ]),
-+              OutlinedButton(
-+                autofocus: true,
-+                onPressed: () => Navigator.pop(context, true),
-+                child: const Text('Move with D-pad'),
-+              ),
++              if (id == 'photos')
++                OutlinedButton(
++                  onPressed: (prefs.getStringList(_photoKey) ?? []).isEmpty
++                      ? null
++                      : () => Navigator.pop(context, true),
++                  child: const Text('Play fullscreen slideshow'),
++                ),
 +              if (prefs.containsKey('arc_widget_xy_$id'))
 +                TextButton(
 +                  onPressed: () => save(prefs.remove('arc_widget_xy_$id')),
@@ -4208,7 +4212,8 @@ index 0000000..10a6270
 +}
 +
 +class _WidgetCardState extends State<_WidgetCard> {
-+  Timer? _timer, _hold;
++  Timer? _timer, _hold, _tap;
++  bool _secondTap = false;
 +  bool _focused = false, _editing = false, _readingMusic = false, _held = false;
 +  Map<String, dynamic> _music = {};
 +  final _random = math.Random();
@@ -4233,7 +4238,6 @@ index 0000000..10a6270
 +  int _searchRequest = 0;
 +  List<Map<String, String>> _tracks = [];
 +  final _history = <String, List<double>>{};
-+  DateTime? _photoPress;
 +  bool _fullscreen = false;
 +
 +  @override
@@ -4277,6 +4281,7 @@ index 0000000..10a6270
 +    _searchFocus.dispose();
 +    _timer?.cancel();
 +    _hold?.cancel();
++    _tap?.cancel();
 +    super.dispose();
 +  }
 +
@@ -4285,7 +4290,7 @@ index 0000000..10a6270
 +      final request = ++_weatherRequest;
 +      final city = widget.city;
 +      if (city.isEmpty) {
-+        setState(() => _weather = 'Hold OK to choose a city');
++        setState(() => _weather = 'Press OK twice to choose a city');
 +        return;
 +      }
 +      final identity = '$city|$_units';
@@ -4315,7 +4320,8 @@ index 0000000..10a6270
 +        if (!mounted || request != _weatherRequest) return;
 +        if (places.isEmpty) {
 +          setState(
-+            () => _weather = 'City not found. Hold OK to select a location.',
++            () => _weather =
++                'City not found. Press OK twice to select a location.',
 +          );
 +          return;
 +        }
@@ -4350,7 +4356,8 @@ index 0000000..10a6270
 +      } catch (_) {
 +        if (mounted && request == _weatherRequest)
 +          setState(() {
-+            _weather = 'Weather connection failed. Hold OK to retry.';
++            _weather =
++                'Weather connection failed. Open widget options to retry.';
 +            _cached = true;
 +          });
 +      }
@@ -4412,10 +4419,9 @@ index 0000000..10a6270
 +    if (!mounted || _editing) return;
 +    _editing = true;
 +    try {
-+      final move = await _editWidget(context, widget.prefs, widget.id);
-+      if (move == true && mounted) {
-+        _cardFocus.requestFocus();
-+        widget.onStartMove();
++      final fullscreen = await _editWidget(context, widget.prefs, widget.id);
++      if (fullscreen == true && mounted && widget.id == 'photos') {
++        await _showFullscreenPhotos();
 +      }
 +      if (mounted && widget.id == 'weather') unawaited(_refresh());
 +    } finally {
@@ -4423,11 +4429,14 @@ index 0000000..10a6270
 +    }
 +  }
 +
-+  void _holdEditor() {
++  void _startMoving() {
 +    if (_held) return;
 +    _held = true;
 +    _hold?.cancel();
-+    unawaited(_openEditor());
++    _tap?.cancel();
++    _secondTap = false;
++    _cardFocus.requestFocus();
++    widget.onStartMove();
 +  }
 +
 +  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -4448,23 +4457,23 @@ index 0000000..10a6270
 +      return KeyEventResult.ignored;
 +    if (event is KeyDownEvent) {
 +      _held = false;
++      _secondTap = _tap?.isActive ?? false;
++      _tap?.cancel();
 +      _hold?.cancel();
-+      _hold = Timer(const Duration(milliseconds: 500), _holdEditor);
++      _hold = Timer(const Duration(milliseconds: 500), _startMoving);
 +    } else if (event is KeyRepeatEvent) {
-+      _holdEditor();
++      _startMoving();
 +    } else if (event is KeyUpEvent) {
 +      _hold?.cancel();
-+      if (!_held && widget.id == 'photos') {
-+        final now = DateTime.now();
-+        if (_photoPress != null &&
-+            now.difference(_photoPress!) < const Duration(milliseconds: 520)) {
-+          _photoPress = null;
-+          unawaited(_showFullscreenPhotos());
-+        } else {
-+          _photoPress = now;
-+        }
++      if (!_held && _secondTap) {
++        _secondTap = false;
++        unawaited(_openEditor());
++      } else if (!_held) {
++        _tap = Timer(const Duration(milliseconds: 420), () {
++          if (mounted && _cardFocus.hasPrimaryFocus && widget.id == 'music')
++            _openSearch();
++        });
 +      }
-+      if (!_held && widget.id == 'music') _openSearch();
 +    }
 +    return KeyEventResult.handled;
 +  }
@@ -4867,7 +4876,8 @@ index 0000000..10a6270
 +  }
 +
 +  Widget _photoContent() {
-+    if (widget.photos.isEmpty) return const Text('Hold OK to add photos');
++    if (widget.photos.isEmpty)
++      return const Text('Press OK twice to add photos');
 +    final path =
 +        widget.photos[_style == 'Still' ? 0 : _photo % widget.photos.length];
 +    final transition = _option(
@@ -4913,7 +4923,9 @@ index 0000000..10a6270
 +                  : BoxFit.cover,
 +              cacheWidth: 1000,
 +              errorBuilder: (_, _, _) => const Center(
-+                child: Text('Photo unavailable. Hold OK to replace it.'),
++                child: Text(
++                  'Photo unavailable. Open widget options to replace it.',
++                ),
 +              ),
 +            ),
 +          ),
@@ -5016,12 +5028,17 @@ index 0000000..10a6270
 +          );
 +        } else {
 +          _hold?.cancel();
++          _tap?.cancel();
++          _secondTap = false;
 +        }
 +        if (mounted) setState(() => _focused = focused);
 +      },
 +      child: GestureDetector(
-+        onLongPress: _openEditor,
-+        onDoubleTap: widget.id == 'photos' ? _showFullscreenPhotos : null,
++        onLongPress: () {
++          _held = false;
++          _startMoving();
++        },
++        onDoubleTap: _openEditor,
 +        child: AnimatedScale(
 +          scale: motion == 'Focus lift' && _focused ? 1.02 : 1,
 +          duration: motion == 'Off'
