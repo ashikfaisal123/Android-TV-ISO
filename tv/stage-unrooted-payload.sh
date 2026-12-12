@@ -18,9 +18,8 @@ for name in arc-tv.apk arc-icon-match-shortcut.apk; do
     sudo cmp "$profile/$name" "$mounted/system/etc/tv-apks/$name"
 done
 sudo cmp apks/arcticons.apk "$mounted/system/etc/tv-apks/arcticons.apk"
-for wallpaper in "$profile"/wallpapers/*.jpg; do
-    sudo cmp "$wallpaper" "$mounted/system/etc/tv-apks/arc-wallpapers/${wallpaper##*/}"
-done
+sudo diff -qr "$profile/wallpapers" "$mounted/system/etc/tv-apks/arc-wallpapers"
+sudo diff -qr "$profile/arc-banners" "$mounted/system/etc/tv-apks/arc-banners"
 for overlay in TvFullscreen TvHideNavigation TvBootOwner; do
     sudo cmp "$profile/overlays/$overlay.apk" "$mounted/system/product/overlay/$overlay.apk"
 done
