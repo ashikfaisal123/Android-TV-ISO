@@ -42,3 +42,11 @@ The saved 2160p VP9 software probe produced 30 frames in 0.90 seconds. AV1 took 
 Arc Icon Match is bundled as `arc-icon-match-shortcut.apk`. Its launcher tile opens the public converter in Arc and can apply a selected banner to an installed app. The shortcut sources are inside `icon-match-shortcut`. Sign the shortcut and Arc Launcher with the same existing key so Android grants the shortcut permission to open the converter in Arc.
 
 In Arc Launcher, long-press an app tile and choose **Customize Icon**. The converter starts with the app's installed icon and applies the selected design to that app. It uses the same custom banner preference as the manual banner picker.
+
+### Dual-boot handoff for Arc 4160
+
+The customization baseline is `09183966ba77fa86047570a81e677ea41c93b4bf`. The mini-PC audit reports Android 17 userdebug with su and permissive boot. Retain the original entry and recovery byte for byte. Keep the supplied AK47Sports 1.7 APK in the private audit workspace under `work/ak47-test-boot/`. Store neither the APK nor stream URLs in Actions artifacts.
+
+The pinned PC device tree builds userdebug, includes PcRoot (manager, daemon and su), and supplies a permissive boot argument pending vendor policy work. The preferred production path is a separate LineageOS PC user product: exclude PcRoot and root-capable debugging at build time, integrate the Arc TV defaults under enforcing policy, and validate the Intel HALs and app isolation on installed boots. A Google x86_64 GSI is an evaluation candidate only after a compatible Treble vendor layout is demonstrated. Its architecture alone does not establish PC boot, HAL, or app compatibility.
+
+The host layout test uses fixture files and the upstream mount planner. Before release, verify both actual systems with the ISO detached, separate persistent data, unchanged original boot behavior, Arc widgets, gestures, wallpaper and audio-only playback. On the production boot verify enforcing policy and denial of app and ADB root. Test AK47Sports launch and playback privately on the physical target.

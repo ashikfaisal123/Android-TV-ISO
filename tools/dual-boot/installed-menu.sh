@@ -3,6 +3,8 @@
 # supplies the mounted installation partition and installs stdout into GRUB.
 set -eu
 disk=${1:?mounted Android installation partition required}
+original=${2:?original installed GRUB configuration required}
+[ -f "$original" ] && [ -s "$original" ] || exit 1
 
 installation_id() {
     directory=$disk/$1
@@ -22,15 +24,15 @@ installation_id() {
 rooted=$(installation_id AndroidTV)
 unrooted=$(installation_id AndroidTV-Unrooted)
 [ "$rooted" != "$unrooted" ] || exit 1
-entry() {
-    title=$1 folder=$2 id=$3 policy=$4
-    cat <<GRUB
-menuentry "Android TV ($title)" --id lineage-$id {
-    search --no-floppy --set=root --file /$folder/install-$id.id
-    linux /$folder/kernel androidboot.hardware=pc androidboot.selinux=$policy firmware_class.path=/vendor/firmware console=tty0 loglevel=4 printk.devkmsg=on pc.src=$folder pc.id=$id quiet
-    initrd /$folder/initrd.img
+# Copy the installed menu verbatim, including defaults, graphics and recovery.
+# Only the second system gets a generated entry. Write stdout to a new file.
+if grep -Fq "pc.src=AndroidTV-Unrooted " "$original"; then exit 1; fi
+cat "$original"
+cat <<GRUB
+
+menuentry "Android TV (Unrooted)" --id lineage-$unrooted {
+    search --no-floppy --set=root --file /AndroidTV-Unrooted/install-$unrooted.id
+    linux /AndroidTV-Unrooted/kernel androidboot.hardware=pc androidboot.selinux=enforcing firmware_class.path=/vendor/firmware console=tty0 loglevel=4 printk.devkmsg=on pc.src=AndroidTV-Unrooted pc.id=$unrooted quiet
+    initrd /AndroidTV-Unrooted/initrd.img
 }
 GRUB
-}
-entry Rooted AndroidTV "$rooted" permissive
-entry Unrooted AndroidTV-Unrooted "$unrooted" enforcing

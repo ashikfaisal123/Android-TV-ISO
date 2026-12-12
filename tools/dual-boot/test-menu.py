@@ -12,8 +12,21 @@ ids = ("a000000000000001", "b000000000000002")
 with tempfile.TemporaryDirectory() as tmp:
     disk = Path(tmp)
 
+    original = disk / "original.cfg"
+    original.write_text(f"""set timeout=15
+set default=lineage-{ids[0]}
+menuentry "My existing TV" --id lineage-{ids[0]} {{
+    search --no-floppy --set=root --file /AndroidTV/install-{ids[0]}.id
+    linux /AndroidTV/kernel pc.src=AndroidTV pc.id={ids[0]} quiet video=1920x1080
+    initrd /AndroidTV/initrd.img
+}}
+submenu "Original recovery" {{
+    menuentry "Firmware" {{ fwsetup }}
+}}
+""")
+
     def render():
-        return subprocess.run(["sh", renderer, disk], capture_output=True, text=True)
+        return subprocess.run(["sh", renderer, disk, original], capture_output=True, text=True)
 
     for folder, identifier in zip(folders, ids):
         target = disk / folder
@@ -24,6 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     menu = render()
     menu.check_returncode()
+    assert menu.stdout.encode().startswith(original.read_bytes())
     kernels = [line.split(maxsplit=2) for line in menu.stdout.splitlines() if line.strip().startswith("linux ")]
     assert len(kernels) == 2
     for (command, kernel, args), folder in zip(kernels, folders):
@@ -36,11 +50,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "androidboot.selinux=enforcing" in kernels[1][2].split()
     assert "androidboot.selinux=permissive" not in kernels[1][2].split()
     for name in ("install-" + ids[1] + ".id", "initrd.img", "system.img", "kernel"):
-        original = disk / folders[1] / name
-        backup = original.rename(original.with_suffix(".bak"))
+        payload = disk / folders[1] / name
+        backup = payload.rename(payload.with_suffix(".bak"))
         failed = render()
         assert failed.returncode and not failed.stdout
-        backup.rename(original)
+        backup.rename(payload)
     marker = disk / folders[1] / f"install-{ids[1]}.id"
     marker.rename(marker.with_name(f"install-{ids[0]}.id"))
     failed = render()
