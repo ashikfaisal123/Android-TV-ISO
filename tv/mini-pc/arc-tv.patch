@@ -195,7 +195,7 @@ index 871ef95..71df14d 100644
                  builder: (_, settings, __) {
                    return RoundedSwitchListTile(
 diff --git a/android/app/build.gradle b/android/app/build.gradle
-index 3d7cfc8..60d5d80 100644
+index 3d7cfc8..f49cfc1 100644
 --- a/android/app/build.gradle
 +++ b/android/app/build.gradle
 @@ -66,8 +66,9 @@ android {
@@ -243,6 +243,14 @@ index 3d7cfc8..60d5d80 100644
          }
      }
  
+@@ -160,3 +167,7 @@ android {
+ flutter {
+     source '../..'
+ }
++
++dependencies {
++    implementation 'androidx.media3:media3-exoplayer:1.5.1'
++}
 diff --git a/android/build.gradle b/android/build.gradle
 index a02803d..a545526 100644
 --- a/android/build.gradle
@@ -2252,10 +2260,18 @@ index 6b4d3c7..b812572 100644
                       future: _hasCustomBannerFuture,
                       builder: (context, snapshot) {
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-index a3c4198..9c2fadf 100644
+index a3c4198..2406d18 100644
 --- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
 +++ b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-@@ -172,6 +172,7 @@ public class MainActivity extends FlutterActivity {
+@@ -164,6 +164,7 @@ public class MainActivity extends FlutterActivity {
+ 
+     @Override
+     protected void onDestroy() {
++        if (widgetStream != null) widgetStream.close();
+         imageExecutor.shutdown();
+         unregisterReceiver(clockChangeReceiver);
+         super.onDestroy();
+@@ -172,6 +173,7 @@ public class MainActivity extends FlutterActivity {
      @Override
      public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
          super.configureFlutterEngine(flutterEngine);
@@ -2263,27 +2279,42 @@ index a3c4198..9c2fadf 100644
  
          BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
  
-@@ -201,6 +202,19 @@ public class MainActivity extends FlutterActivity {
+@@ -201,6 +203,34 @@ public class MainActivity extends FlutterActivity {
                  case "applicationExists" -> result.success(applicationExists(call.arguments()));
                  case "launchActivityFromAction" -> result.success(launchActivityFromAction(call.arguments()));
                  case "launchApp" -> result.success(launchApp(call.arguments()));
 +                case "customizeIcon" -> result.success(tryStartActivity(
 +                        new Intent(this, IconMatchActivity.class)
 +                                .putExtra(IconMatchActivity.EXTRA_PACKAGE, (String) call.arguments())));
-+                case "arcWidgetMemory" -> {
-+                    var memory = new android.app.ActivityManager.MemoryInfo();
-+                    getSystemService(android.app.ActivityManager.class).getMemoryInfo(memory);
-+                    result.success(memory.totalMem > 0 ? 1.0 - (double) memory.availMem / memory.totalMem : null);
++                case "arcWidgetStats" -> result.success(widgetStats());
++                case "arcWidgetStream" -> {
++                    if (widgetStream == null) widgetStream = new WidgetStream(this);
++                    try {
++                        widgetStream.load(call.argument("tracks"), call.argument("index"));
++                        result.success(null);
++                    } catch (IllegalArgumentException failure) {
++                        result.error("bad_stream", failure.getMessage(), null);
++                    }
 +                }
-+                case "arcWidgetMedia" -> result.success(controlWidgetMedia(call.arguments()));
-+                case "arcWidgetMediaState" -> result.success(widgetMediaState());
++                case "arcWidgetStopStream" -> {
++                    if (widgetStream != null) widgetStream.clear();
++                    result.success(null);
++                }
++                case "arcWidgetMedia" -> {
++                    if (widgetStream != null && widgetStream.selected()) {
++                        widgetStream.control(call.arguments());
++                        result.success(true);
++                    } else result.success(controlWidgetMedia(call.arguments()));
++                }
++                case "arcWidgetMediaState" -> result.success(widgetStream != null && widgetStream.selected()
++                        ? widgetStream.state() : widgetMediaState());
 +                case "arcWidgetMediaAccess" -> result.success(tryStartActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 +                case "arcWidgetOpenMusic" -> result.success(openWidgetMusicApp());
 +                case "arcWidgetPickPhotos" -> pickWidgetPhotos(result);
                  case "openSettings" -> result.success(openSettings());
                  case "installApk" -> result.success(installApk(call.arguments()));
                  case "getPrimaryAbi" -> result.success(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : null);
-@@ -481,11 +495,16 @@ public class MainActivity extends FlutterActivity {
+@@ -481,11 +511,16 @@ public class MainActivity extends FlutterActivity {
          return map;
      }
  
@@ -2300,7 +2331,7 @@ index a3c4198..9c2fadf 100644
              ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
              // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
              // only; getActivityBanner falls back to the application banner when the activity has none.
-@@ -675,6 +694,13 @@ public class MainActivity extends FlutterActivity {
+@@ -675,6 +710,13 @@ public class MainActivity extends FlutterActivity {
  
      @Override
      protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -2314,10 +2345,37 @@ index a3c4198..9c2fadf 100644
          if (requestCode == REQUEST_CODE_FILE_EXPLORER && pendingFileExplorerResult != null) {
              String uri = resultCode == RESULT_OK && data != null && data.getData() != null
                      ? data.getData().toString()
-@@ -686,6 +712,239 @@ public class MainActivity extends FlutterActivity {
+@@ -686,6 +728,266 @@ public class MainActivity extends FlutterActivity {
          super.onActivityResult(requestCode, resultCode, data);
      }
  
++
++    private WidgetStream widgetStream;
++    private long lastWidgetTime, lastWidgetRx, lastWidgetTx, lastWidgetCpu;
++
++    private Map<String, Object> widgetStats() {
++        var result = new HashMap<String, Object>();
++        var memory = new android.app.ActivityManager.MemoryInfo();
++        getSystemService(android.app.ActivityManager.class).getMemoryInfo(memory);
++        if (memory.totalMem > 0) result.put("ram", 1d - (double) memory.availMem / memory.totalMem);
++        var disk = new android.os.StatFs(getFilesDir().getAbsolutePath());
++        if (disk.getTotalBytes() > 0) result.put("disk", 1d - (double) disk.getAvailableBytes() / disk.getTotalBytes());
++        long now = android.os.SystemClock.elapsedRealtime();
++        long rx = android.net.TrafficStats.getTotalRxBytes();
++        long tx = android.net.TrafficStats.getTotalTxBytes();
++        long cpu = android.os.Process.getElapsedCpuTime();
++        if (lastWidgetTime > 0 && now > lastWidgetTime) {
++            double elapsed = now - lastWidgetTime;
++            if (rx >= lastWidgetRx && lastWidgetRx >= 0) result.put("download", (rx - lastWidgetRx) * 1000 / elapsed);
++            if (tx >= lastWidgetTx && lastWidgetTx >= 0) result.put("upload", (tx - lastWidgetTx) * 1000 / elapsed);
++            result.put("launcherCpu", Math.min(1d, (cpu - lastWidgetCpu) / elapsed / Runtime.getRuntime().availableProcessors()));
++        }
++        lastWidgetTime = now;
++        lastWidgetRx = rx;
++        lastWidgetTx = tx;
++        lastWidgetCpu = cpu;
++        return result;
++    }
 +
 +    private static final int ARC_WIDGET_PHOTOS = 4014;
 +    private MethodChannel.Result pendingWidgetPhotos;
@@ -2671,10 +2729,10 @@ index e1a38e2..d1a8cb7 100644
                    leading: const Icon(Icons.settings_outlined),
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..7bd8034
+index 0000000..5b0af5a
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,1637 @@
+@@ -0,0 +1,2213 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
@@ -2937,6 +2995,15 @@ index 0000000..7bd8034
 +                  'System',
 +                  '12 hour',
 +                  '24 hour',
++                ]),
++              if (id == 'system')
++                choice('Metric', 'metric', const [
++                  'Overview',
++                  'RAM',
++                  'Disk used',
++                  'Download',
++                  'Upload',
++                  'Arc CPU',
 +                ]),
 +              if (id == 'photos') ...[
 +                choice('Slide interval', 'interval', const [
@@ -3238,6 +3305,7 @@ index 0000000..7bd8034
 +      );
 +    if (style == 'Orbit')
 +      return Row(
++        mainAxisSize: MainAxisSize.min,
 +        children: [
 +          SizedBox.square(
 +            dimension: 54,
@@ -3249,20 +3317,19 @@ index 0000000..7bd8034
 +            ),
 +          ),
 +          const SizedBox(width: 12),
-+          Flexible(
-+            child: Text(time, style: TextStyle(color: accent, fontSize: 22)),
-+          ),
++          Text(time, style: TextStyle(color: accent, fontSize: 22)),
 +        ],
 +      );
 +    if (style == 'Analog')
 +      return Row(
++        mainAxisSize: MainAxisSize.min,
 +        children: [
 +          SizedBox.square(
 +            dimension: 66,
 +            child: CustomPaint(painter: _ClockPainter(now, accent)),
 +          ),
 +          const SizedBox(width: 10),
-+          Flexible(child: Text(time)),
++          Text(time),
 +        ],
 +      );
 +    return FittedBox(
@@ -3549,6 +3616,243 @@ index 0000000..7bd8034
 +  ),
 +);
 +
++Future<Map<String, dynamic>> _archiveJson(Uri uri) async {
++  final response = await http.get(uri).timeout(const Duration(seconds: 12));
++  if (response.statusCode != 200)
++    throw HttpException('Archive HTTP ${response.statusCode}');
++  return jsonDecode(response.body) as Map<String, dynamic>;
++}
++
++Future<List<Map<String, String>>> _archiveTracks(String input) async {
++  final query = input
++      .replaceAll(RegExp(r'[^a-zA-Z0-9 \u0080-\uFFFF-]'), ' ')
++      .trim();
++  if (query.isEmpty) return [];
++  final search = await _archiveJson(
++    Uri.https('archive.org', '/advancedsearch.php', {
++      'q':
++          'collection:netlabels AND mediatype:audio AND licenseurl:*creativecommons* AND "$query"',
++      'fl[]': ['identifier', 'title', 'creator'],
++      'rows': '7',
++      'output': 'json',
++    }),
++  );
++  final docs = (search['response'] as Map)['docs'] as List;
++  final releases = await Future.wait(
++    docs.map((doc) async {
++      final id = doc['identifier'];
++      if (id is! String || id.isEmpty) return <Map<String, String>>[];
++      try {
++        final data = await _archiveJson(
++          Uri(
++            scheme: 'https',
++            host: 'archive.org',
++            pathSegments: ['metadata', id],
++          ),
++        );
++        final files = (data['files'] as List)
++            .whereType<Map>()
++            .where(
++              (file) =>
++                  file['name'] is String &&
++                  (file['name'] as String).toLowerCase().endsWith('.mp3') &&
++                  file['private'] != 'true',
++            )
++            .take(5);
++        final creator = doc['creator'];
++        return files.map((file) {
++          final name = file['name'] as String;
++          return <String, String>{
++            'title':
++                file['title']?.toString() ??
++                name.substring(0, name.length - 4).replaceAll('_', ' '),
++            'artist': creator is List
++                ? creator.join(', ')
++                : creator?.toString() ?? doc['title'].toString(),
++            'url': Uri(
++              scheme: 'https',
++              host: 'archive.org',
++              pathSegments: ['download', id, ...name.split('/')],
++            ).toString(),
++          };
++        }).toList();
++      } catch (_) {
++        return <Map<String, String>>[];
++      }
++    }),
++  );
++  return releases.expand((tracks) => tracks).take(30).toList();
++}
++
++class _FullscreenPhotos extends StatefulWidget {
++  final List<String> photos;
++  final int initial, seconds;
++  final bool shuffle;
++  final String transition;
++  const _FullscreenPhotos({
++    required this.photos,
++    required this.initial,
++    required this.seconds,
++    required this.shuffle,
++    required this.transition,
++  });
++  @override
++  State<_FullscreenPhotos> createState() => _FullscreenPhotosState();
++}
++
++class _FullscreenPhotosState extends State<_FullscreenPhotos> {
++  late int _index = widget.initial;
++  Timer? _timer;
++  final _random = math.Random();
++  @override
++  void initState() {
++    super.initState();
++    _timer = Timer.periodic(Duration(seconds: widget.seconds), (_) {
++      _step(
++        widget.shuffle && widget.photos.length > 1
++            ? 1 + _random.nextInt(widget.photos.length - 1)
++            : 1,
++      );
++    });
++  }
++
++  void _step(int change) =>
++      setState(() => _index = (_index + change) % widget.photos.length);
++  @override
++  void dispose() {
++    _timer?.cancel();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) => Scaffold(
++    backgroundColor: Colors.black,
++    body: Focus(
++      autofocus: true,
++      onKeyEvent: (node, event) {
++        if (event is! KeyDownEvent) return KeyEventResult.ignored;
++        if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
++          _step(-1);
++          return KeyEventResult.handled;
++        }
++        if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
++          _step(1);
++          return KeyEventResult.handled;
++        }
++        if (event.logicalKey == LogicalKeyboardKey.escape ||
++            event.logicalKey == LogicalKeyboardKey.goBack) {
++          Navigator.pop(context);
++          return KeyEventResult.handled;
++        }
++        return KeyEventResult.ignored;
++      },
++      child: SizedBox.expand(
++        child: AnimatedSwitcher(
++          duration:
++              widget.transition == 'None' ||
++                  MediaQuery.disableAnimationsOf(context)
++              ? Duration.zero
++              : const Duration(milliseconds: 500),
++          layoutBuilder: (current, previous) => Stack(
++            fit: StackFit.expand,
++            children: [...previous, if (current != null) current],
++          ),
++          transitionBuilder: (child, animation) =>
++              _photoTransition(widget.transition, child, animation),
++          child: Image.file(
++            File(widget.photos[_index]),
++            key: ValueKey(widget.photos[_index]),
++            fit: BoxFit.contain,
++            errorBuilder: (_, _, _) =>
++                const Center(child: Text('Photo unavailable')),
++          ),
++        ),
++      ),
++    ),
++  );
++}
++
++Widget _photoTransition(
++  String transition,
++  Widget child,
++  Animation<double> animation,
++) {
++  final fade = FadeTransition(opacity: animation, child: child);
++  return switch (transition) {
++    'Slide' => SlideTransition(
++      position: animation.drive(
++        Tween(begin: const Offset(.12, 0), end: Offset.zero),
++      ),
++      child: fade,
++    ),
++    'Zoom' => ScaleTransition(
++      scale: animation.drive(Tween(begin: .92, end: 1.0)),
++      child: fade,
++    ),
++    _ => fade,
++  };
++}
++
++class _WidgetNavigation {
++  final nodes = <String, FocusNode>{};
++  bool move(String id, LogicalKeyboardKey key) {
++    final horizontally =
++        key == LogicalKeyboardKey.arrowLeft ||
++        key == LogicalKeyboardKey.arrowRight;
++    final forwards =
++        key == LogicalKeyboardKey.arrowDown ||
++        key == LogicalKeyboardKey.arrowRight;
++    if (!horizontally &&
++        key != LogicalKeyboardKey.arrowUp &&
++        key != LogicalKeyboardKey.arrowDown)
++      return false;
++    final current = nodes[id]?.rect;
++    if (current == null) return false;
++    FocusNode? best;
++    double score = double.infinity;
++    for (final entry in nodes.entries) {
++      if (entry.key == id ||
++          entry.value.context == null ||
++          !entry.value.canRequestFocus)
++        continue;
++      final rect = entry.value.rect;
++      final delta = rect.center - current.center;
++      final main = (horizontally ? delta.dx : delta.dy) * (forwards ? 1 : -1);
++      final cross = (horizontally ? delta.dy : delta.dx).abs();
++      if (main <= 0) continue;
++      if (horizontally && (rect.top - current.top).abs() > 4) continue;
++      if (!horizontally && (rect.top - current.top).abs() < 4) continue;
++      final aligned =
++          horizontally ||
++          (current.right > rect.left && current.left < rect.right);
++      final distance =
++          main + cross * (aligned ? .45 : 1.2) + (aligned ? 0 : 120);
++      if (distance < score) {
++        score = distance;
++        best = entry.value;
++      }
++    }
++    if (best == null) return false;
++    best.requestFocus();
++    return true;
++  }
++}
++
++const _metricLabels = {
++  'ram': 'RAM',
++  'disk': 'Disk used',
++  'download': 'Download',
++  'upload': 'Upload',
++  'launcherCpu': 'Arc CPU',
++};
++
++bool _isRate(String metric) => metric == 'download' || metric == 'upload';
++String _metricValue(String metric, double value) {
++  if (!_isRate(metric)) return '${(value * 100).round()}%';
++  if (value >= 1048576) return '${(value / 1048576).toStringAsFixed(1)} MB/s';
++  return '${(value / 1024).toStringAsFixed(1)} KB/s';
++}
++
 +class _HistoryLine extends CustomPainter {
 +  final List<double> samples;
 +  final Color color;
@@ -3595,6 +3899,7 @@ index 0000000..7bd8034
 +
 +class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
 +  final _prefs = SharedPreferences.getInstance();
++  final _navigation = _WidgetNavigation();
 +
 +  @override
 +  Widget build(BuildContext context) => FutureBuilder(
@@ -3662,6 +3967,7 @@ index 0000000..7bd8034
 +                            id: id,
 +                            prefs: prefs,
 +                            onFocused: widget.onFocused,
++                            navigation: _navigation,
 +                            opacity:
 +                                prefs.getInt('arc_widget_opacity_$id') ?? 35,
 +                            city: prefs.getString(_cityKey) ?? '',
@@ -3699,6 +4005,7 @@ index 0000000..7bd8034
 +class _WidgetCard extends StatefulWidget {
 +  final String id;
 +  final SharedPreferences prefs;
++  final _WidgetNavigation navigation;
 +  final VoidCallback onFocused;
 +  final int opacity;
 +  final String city;
@@ -3707,6 +4014,7 @@ index 0000000..7bd8034
 +    super.key,
 +    required this.id,
 +    required this.prefs,
++    required this.navigation,
 +    required this.onFocused,
 +    required this.opacity,
 +    required this.city,
@@ -3732,17 +4040,30 @@ index 0000000..7bd8034
 +  bool _sampling = false;
 +  int _photo = 0, _photoElapsed = 0;
 +  String _weather = 'Loading weather…';
-+  final _samples = <double>[];
++
++  late final FocusNode _cardFocus = FocusNode(
++    debugLabel: 'Widget ' + widget.id,
++  );
++  final FocusNode _searchFocus = FocusNode();
++  final TextEditingController _songQuery = TextEditingController();
++  bool _searching = false, _showSearch = false;
++  String? _searchMessage;
++  int _searchRequest = 0;
++  List<Map<String, String>> _tracks = [];
++  final _history = <String, List<double>>{};
++  DateTime? _photoPress;
++  bool _fullscreen = false;
 +
 +  @override
 +  void initState() {
 +    super.initState();
++    widget.navigation.nodes[widget.id] = _cardFocus;
 +    _units = _option(widget.prefs, widget.id, 'units', 'Celsius');
 +    unawaited(_refresh());
 +    final seconds = switch (widget.id) {
 +      'weather' => 900,
 +      'photos' => 6,
-+      'system' => 3,
++      'system' => 1,
 +      'music' => 2,
 +      _ => 15,
 +    };
@@ -3768,6 +4089,10 @@ index 0000000..7bd8034
 +
 +  @override
 +  void dispose() {
++    widget.navigation.nodes.remove(widget.id);
++    _cardFocus.dispose();
++    _songQuery.dispose();
++    _searchFocus.dispose();
 +    _timer?.cancel();
 +    _hold?.cancel();
 +    super.dispose();
@@ -3852,11 +4177,16 @@ index 0000000..7bd8034
 +      if (_sampling) return;
 +      _sampling = true;
 +      try {
-+        final sample = await _platform.invokeMethod<double>('arcWidgetMemory');
-+        if (mounted && sample != null)
++        final stats = await _platform.invokeMapMethod<String, num>(
++          'arcWidgetStats',
++        );
++        if (mounted && stats != null)
 +          setState(() {
-+            _samples.add(sample.clamp(0, 1).toDouble());
-+            if (_samples.length > 24) _samples.removeAt(0);
++            for (final sample in stats.entries) {
++              final series = _history.putIfAbsent(sample.key, () => []);
++              series.add(sample.value.toDouble());
++              if (series.length > 36) series.removeAt(0);
++            }
 +          });
 +      } on PlatformException {
 +        // Keep the previous chart when a sample is unavailable.
@@ -3914,6 +4244,11 @@ index 0000000..7bd8034
 +  }
 +
 +  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
++    if (node.hasPrimaryFocus &&
++        event is! KeyUpEvent &&
++        widget.navigation.move(widget.id, event.logicalKey)) {
++      return KeyEventResult.handled;
++    }
 +    if (!node.hasPrimaryFocus ||
 +        !const [
 +          LogicalKeyboardKey.select,
@@ -3931,6 +4266,17 @@ index 0000000..7bd8034
 +      _holdEditor();
 +    } else if (event is KeyUpEvent) {
 +      _hold?.cancel();
++      if (!_held && widget.id == 'photos') {
++        final now = DateTime.now();
++        if (_photoPress != null &&
++            now.difference(_photoPress!) < const Duration(milliseconds: 520)) {
++          _photoPress = null;
++          unawaited(_showFullscreenPhotos());
++        } else {
++          _photoPress = now;
++        }
++      }
++      if (!_held && widget.id == 'music') _openSearch();
 +    }
 +    return KeyEventResult.handled;
 +  }
@@ -3980,7 +4326,280 @@ index 0000000..7bd8034
 +    icon: Icon(icon),
 +  );
 +
++  void _openSearch() {
++    if (_showSearch) return;
++    setState(() => _showSearch = true);
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      if (mounted && _showSearch) _searchFocus.requestFocus();
++    });
++  }
++
++  void _closeSearch() {
++    ++_searchRequest;
++    setState(() {
++      _showSearch = false;
++      _searching = false;
++    });
++    _cardFocus.requestFocus();
++  }
++
++  Future<void> _searchSongs() async {
++    final query = _songQuery.text.trim();
++    if (query.length < 2 || _searching) return;
++    final current = ++_searchRequest;
++    setState(() {
++      _searching = true;
++      _searchMessage = null;
++      _tracks = [];
++    });
++    try {
++      final results = await _archiveTracks(query);
++      if (!mounted || current != _searchRequest) return;
++      setState(() {
++        _tracks = results;
++        if (results.isEmpty) _searchMessage = 'No playable tracks found.';
++      });
++    } catch (_) {
++      if (mounted && current == _searchRequest)
++        setState(() => _searchMessage = 'Search failed. Try again.');
++    } finally {
++      if (mounted && current == _searchRequest)
++        setState(() => _searching = false);
++    }
++  }
++
++  Future<void> _playTrack(int index) async {
++    try {
++      await _platform.invokeMethod<void>('arcWidgetStream', {
++        'tracks': _tracks,
++        'index': index,
++      });
++      if (mounted) {
++        _closeSearch();
++        await _refreshMusic();
++      }
++    } on PlatformException {
++      if (mounted)
++        setState(() => _searchMessage = 'Could not start this stream.');
++    }
++  }
++
++  Widget _searchContent() => Column(
++    children: [
++      Row(
++        children: [
++          Expanded(
++            child: TextField(
++              controller: _songQuery,
++              focusNode: _searchFocus,
++              onSubmitted: (_) => _searchSongs(),
++              textInputAction: TextInputAction.search,
++              decoration: const InputDecoration(
++                isDense: true,
++                labelText: 'Search Archive music',
++              ),
++            ),
++          ),
++          IconButton(
++            onPressed: _searching ? null : _searchSongs,
++            tooltip: 'Search tracks',
++            icon: const Icon(Icons.search),
++          ),
++          IconButton(
++            onPressed: _closeSearch,
++            tooltip: 'Close song search',
++            icon: const Icon(Icons.close),
++          ),
++        ],
++      ),
++      Expanded(
++        child: _searching
++            ? const Center(child: Text('Searching…'))
++            : _searchMessage != null
++            ? Center(child: Text(_searchMessage!))
++            : ListView.builder(
++                padding: EdgeInsets.zero,
++                itemCount: _tracks.length,
++                itemBuilder: (context, index) => Align(
++                  alignment: Alignment.centerLeft,
++                  child: TextButton(
++                    onPressed: () => _playTrack(index),
++                    child: Text(
++                      _tracks[index]['title']! +
++                          ' · ' +
++                          _tracks[index]['artist']!,
++                      maxLines: 1,
++                      overflow: TextOverflow.ellipsis,
++                    ),
++                  ),
++                ),
++              ),
++      ),
++    ],
++  );
++
++  Future<void> _showFullscreenPhotos() async {
++    if (_fullscreen || widget.photos.isEmpty || !mounted) return;
++    _fullscreen = true;
++    try {
++      await Navigator.of(context).push<void>(
++        MaterialPageRoute(
++          builder: (_) => _FullscreenPhotos(
++            photos: List.of(widget.photos),
++            initial: _style == 'Still' ? 0 : _photo % widget.photos.length,
++            seconds:
++                int.tryParse(
++                  _option(
++                    widget.prefs,
++                    'photos',
++                    'interval',
++                    '12 sec',
++                  ).split(' ').first,
++                ) ??
++                12,
++            shuffle:
++                _option(widget.prefs, 'photos', 'order', 'In order') ==
++                'Shuffle',
++            transition: _option(
++              widget.prefs,
++              'photos',
++              'transition',
++              'Crossfade',
++            ),
++          ),
++        ),
++      );
++      if (mounted) _cardFocus.requestFocus();
++    } finally {
++      _fullscreen = false;
++    }
++  }
++
++  Widget _metrics(Color accent) {
++    final selected = _option(widget.prefs, 'system', 'metric', 'Overview');
++    if (_history.isEmpty) return const Text('Waiting for system data…');
++    if (selected == 'Overview') {
++      return Column(
++        mainAxisSize: MainAxisSize.min,
++        children: [
++          for (final metric in _metricLabels.keys)
++            if (_history[metric]?.isNotEmpty == true)
++              Padding(
++                padding: const EdgeInsets.only(bottom: 3),
++                child: Row(
++                  children: [
++                    Expanded(
++                      child: Text(
++                        _metricLabels[metric]!,
++                        style: const TextStyle(fontSize: 12),
++                      ),
++                    ),
++                    Expanded(
++                      child: TweenAnimationBuilder<double>(
++                        tween: Tween(
++                          end: _isRate(metric)
++                              ? (_history[metric]!.last / 1048576).clamp(
++                                  0.0,
++                                  1.0,
++                                )
++                              : _history[metric]!.last.clamp(0.0, 1.0),
++                        ),
++                        duration: MediaQuery.disableAnimationsOf(context)
++                            ? Duration.zero
++                            : const Duration(milliseconds: 700),
++                        curve: Curves.easeOutCubic,
++                        builder: (context, value, _) => LinearProgressIndicator(
++                          value: value,
++                          color: accent,
++                          minHeight: 3,
++                        ),
++                      ),
++                    ),
++                    const SizedBox(width: 5),
++                    SizedBox(
++                      width: 65,
++                      child: Text(
++                        _metricValue(metric, _history[metric]!.last),
++                        textAlign: TextAlign.right,
++                        style: const TextStyle(fontSize: 11),
++                      ),
++                    ),
++                  ],
++                ),
++              ),
++        ],
++      );
++    }
++    final entry = _metricLabels.entries.firstWhere(
++      (entry) => entry.value == selected,
++      orElse: () => _metricLabels.entries.first,
++    );
++    final samples = _history[entry.key];
++    if (samples == null || samples.isEmpty)
++      return Text(selected + ' unavailable');
++    final peak = _isRate(entry.key)
++        ? samples.fold<double>(1024, math.max)
++        : 1.0;
++    final values = samples.map((x) => (x / peak).clamp(0.0, 1.0)).toList();
++    final current = values.last;
++    final duration = MediaQuery.disableAnimationsOf(context)
++        ? Duration.zero
++        : const Duration(milliseconds: 700);
++    return Column(
++      mainAxisSize: MainAxisSize.min,
++      crossAxisAlignment: CrossAxisAlignment.start,
++      children: [
++        Text(
++          selected + '  ' + _metricValue(entry.key, samples.last),
++          style: TextStyle(color: accent, fontSize: 22),
++        ),
++        const SizedBox(height: 6),
++        if (_style == 'Line')
++          SizedBox(
++            height: 39,
++            width: double.infinity,
++            child: CustomPaint(painter: _HistoryLine(values, accent)),
++          ),
++        if (_style == 'Dial' || _style == 'Meter')
++          TweenAnimationBuilder<double>(
++            tween: Tween(end: current),
++            duration: duration,
++            curve: Curves.easeOut,
++            builder: (context, value, _) => _style == 'Dial'
++                ? SizedBox.square(
++                    dimension: 38,
++                    child: CircularProgressIndicator(
++                      value: value,
++                      color: accent,
++                    ),
++                  )
++                : LinearProgressIndicator(value: value, color: accent),
++          ),
++        if (_style == 'Bars')
++          SizedBox(
++            height: 37,
++            child: Row(
++              crossAxisAlignment: CrossAxisAlignment.end,
++              children: [
++                for (final value in values)
++                  Expanded(
++                    child: AnimatedContainer(
++                      height: 2 + 34 * value,
++                      margin: const EdgeInsets.only(right: 2),
++                      duration: duration,
++                      curve: Curves.easeOut,
++                      color: accent,
++                    ),
++                  ),
++              ],
++            ),
++          ),
++      ],
++    );
++  }
++
 +  Widget _musicContent(Color accent) {
++    if (_showSearch) return Expanded(child: _searchContent());
 +    final active = _music['active'] == true;
 +    final playing = _music['playing'] == true;
 +    final title = _music['title'] as String?;
@@ -3992,16 +4611,19 @@ index 0000000..7bd8034
 +      children: [
 +        if (_style == 'Now playing') ...[
 +          Text(
-+            active
-+                ? [title, artist]
-+                      .whereType<String>()
-+                      .where((value) => value.isNotEmpty)
-+                      .join(' · ')
-+                : _music['linked'] == true
-+                ? 'Open a player to start playback'
-+                : playing
-+                ? 'Playing · Hold OK to link'
-+                : 'Open a player · Hold OK to link',
++            _music['error'] as String? ??
++                (_music['loading'] == true
++                    ? 'Buffering…'
++                    : active
++                    ? [title, artist]
++                          .whereType<String>()
++                          .where((value) => value.isNotEmpty)
++                          .join(' · ')
++                    : _music['linked'] == true
++                    ? 'Open a player to start playback'
++                    : playing
++                    ? 'Playing · Hold OK to link'
++                    : 'Search Archive music or open a player'),
 +            maxLines: 1,
 +            overflow: TextOverflow.ellipsis,
 +            style: TextStyle(color: accent),
@@ -4031,7 +4653,21 @@ index 0000000..7bd8034
 +                ),
 +              if (_style != 'Play only')
 +                _mediaButton('Next track', Icons.skip_next, 'next'),
-+              if (!active)
++              IconButton(
++                onPressed: _openSearch,
++                tooltip: 'Search songs',
++                icon: const Icon(Icons.search),
++              ),
++              if (_music['nativeStream'] == true)
++                IconButton(
++                  onPressed: () async {
++                    await _platform.invokeMethod<void>('arcWidgetStopStream');
++                    if (mounted) await _refreshMusic();
++                  },
++                  tooltip: 'Stop stream',
++                  icon: const Icon(Icons.stop),
++                )
++              else if (!active)
 +                IconButton(
 +                  onPressed: _openPlayer,
 +                  tooltip: 'Open music player',
@@ -4175,65 +4811,18 @@ index 0000000..7bd8034
 +              ),
 +      'music' => _musicContent(accent),
 +      'photos' => _photoContent(),
-+      _ =>
-+        _samples.isEmpty
-+            ? const Text('Waiting for RAM data…')
-+            : Column(
-+                crossAxisAlignment: CrossAxisAlignment.start,
-+                children: [
-+                  Text('RAM used ${(_samples.last * 100).round()}%'),
-+                  const SizedBox(height: 6),
-+                  if (_style == 'Meter')
-+                    LinearProgressIndicator(
-+                      value: _samples.last,
-+                      color: accent,
-+                    ),
-+                  if (_style == 'Line')
-+                    SizedBox(
-+                      height: 28,
-+                      width: double.infinity,
-+                      child: CustomPaint(
-+                        painter: _HistoryLine(List.of(_samples), accent),
-+                      ),
-+                    ),
-+                  if (_style == 'Dial')
-+                    SizedBox.square(
-+                      dimension: 39,
-+                      child: CircularProgressIndicator(
-+                        value: _samples.last,
-+                        color: accent,
-+                      ),
-+                    ),
-+                  if (_style == 'Bars')
-+                    SizedBox(
-+                      height: 27,
-+                      child: Row(
-+                        crossAxisAlignment: CrossAxisAlignment.end,
-+                        children: [
-+                          for (final sample in _samples)
-+                            Expanded(
-+                              child: Container(
-+                                height: 2 + 25 * sample,
-+                                margin: const EdgeInsets.only(right: 2),
-+                                decoration: BoxDecoration(
-+                                  color: accent,
-+                                  borderRadius: BorderRadius.circular(2),
-+                                ),
-+                              ),
-+                            ),
-+                        ],
-+                      ),
-+                    ),
-+                ],
-+              ),
++      _ => _metrics(accent),
 +    };
 +    return Focus(
++      focusNode: _cardFocus,
 +      onKeyEvent: _handleKey,
 +      onFocusChange: (focused) {
 +        if (focused) {
 +          widget.onFocused();
 +          Scrollable.ensureVisible(
 +            context,
++            duration: const Duration(milliseconds: 100),
++            curve: Curves.easeOut,
 +            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
 +          );
 +        } else {
@@ -4243,6 +4832,7 @@ index 0000000..7bd8034
 +      },
 +      child: GestureDetector(
 +        onLongPress: _openEditor,
++        onDoubleTap: widget.id == 'photos' ? _showFullscreenPhotos : null,
 +        child: AnimatedScale(
 +          scale: motion == 'Focus lift' && _focused ? 1.02 : 1,
 +          duration: motion == 'Off'
@@ -4283,26 +4873,70 @@ index 0000000..7bd8034
 +                  fontSize: 16,
 +                  shadows: [Shadow(color: Colors.black, blurRadius: 5)],
 +                ),
-+                child: Column(
-+                  crossAxisAlignment: CrossAxisAlignment.start,
-+                  children: [
-+                    if (showTitle)
-+                      Row(
-+                        children: [
-+                          Icon(title.$2, size: 17, color: accent),
-+                          const SizedBox(width: 7),
++                child: LayoutBuilder(
++                  builder: (context, bounds) {
++                    final natural =
++                        widget.id == 'photos' ||
++                        (widget.id == 'music' && _showSearch);
++                    Widget column = Column(
++                      crossAxisAlignment: CrossAxisAlignment.start,
++                      children: [
++                        if (showTitle)
++                          Row(
++                            children: [
++                              Icon(title.$2, size: 17, color: accent),
++                              const SizedBox(width: 7),
++                              Expanded(
++                                child: Text(
++                                  title.$1,
++                                  maxLines: 1,
++                                  overflow: TextOverflow.ellipsis,
++                                ),
++                              ),
++                            ],
++                          ),
++                        if (showTitle) const SizedBox(height: 7),
++                        if (natural)
++                          content
++                        else
 +                          Expanded(
-+                            child: Text(
-+                              title.$1,
-+                              maxLines: 1,
-+                              overflow: TextOverflow.ellipsis,
++                            child: LayoutBuilder(
++                              builder: (context, area) {
++                                if (area.maxWidth <= 0 || area.maxHeight <= 0)
++                                  return const SizedBox.shrink();
++                                if (widget.id == 'clock')
++                                  return SizedBox.expand(
++                                    child: FittedBox(
++                                      fit: BoxFit.contain,
++                                      child: content,
++                                    ),
++                                  );
++                                final canvasHeight = widget.id == 'system'
++                                    ? 95.0
++                                    : 82.0;
++                                final canvasWidth = math.max(
++                                  220.0,
++                                  canvasHeight * area.maxWidth / area.maxHeight,
++                                );
++                                return FittedBox(
++                                  alignment: Alignment.centerLeft,
++                                  fit: BoxFit.contain,
++                                  child: SizedBox(
++                                    width: canvasWidth,
++                                    height: canvasHeight,
++                                    child: Align(
++                                      alignment: Alignment.centerLeft,
++                                      child: content,
++                                    ),
++                                  ),
++                                );
++                              },
 +                            ),
 +                          ),
-+                        ],
-+                      ),
-+                    if (showTitle) const SizedBox(height: 7),
-+                    content,
-+                  ],
++                      ],
++                    );
++                    return column;
++                  },
 +                ),
 +              ),
 +            ),
@@ -4324,3 +4958,175 @@ index 0000000..bd8937c
 +
 +/** Enables opt-in access to active media sessions. */
 +public final class WidgetMediaListener extends NotificationListenerService {}
+diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java
+new file mode 100644
+index 0000000..0147a47
+--- /dev/null
++++ b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java
+@@ -0,0 +1,166 @@
++
++package com.omeda.arc;
++
++import android.content.Context;
++import android.media.MediaMetadata;
++import android.media.session.MediaSession;
++import android.media.session.PlaybackState;
++import android.net.Uri;
++import androidx.media3.common.AudioAttributes;
++import androidx.media3.common.C;
++import androidx.media3.common.MediaItem;
++import androidx.media3.common.PlaybackException;
++import androidx.media3.common.Player;
++import androidx.media3.datasource.DefaultHttpDataSource;
++import androidx.media3.exoplayer.ExoPlayer;
++import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++/** Streams the widget's selected tracks without opening another activity. */
++@androidx.media3.common.util.UnstableApi
++final class WidgetStream {
++    private final ExoPlayer player;
++    private final MediaSession session;
++    private List<Map<String, String>> queue = java.util.Collections.emptyList();
++    private String error;
++
++    WidgetStream(Context context) {
++        var source = new DefaultHttpDataSource.Factory()
++                .setUserAgent("Arc Launcher")
++                .setConnectTimeoutMs(12000)
++                .setReadTimeoutMs(15000);
++        player = new ExoPlayer.Builder(context)
++                .setMediaSourceFactory(new DefaultMediaSourceFactory(source)).build();
++        player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
++                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true);
++        player.setHandleAudioBecomingNoisy(true);
++        session = new MediaSession(context, "Arc widget stream");
++        session.setCallback(new MediaSession.Callback() {
++            @Override public void onPlay() { resume(); }
++            @Override public void onPause() { player.pause(); }
++            @Override public void onStop() { clear(); }
++            @Override public void onSkipToNext() { control("next"); }
++            @Override public void onSkipToPrevious() { control("previous"); }
++        });
++        player.addListener(new Player.Listener() {
++            @Override public void onEvents(Player ignored, Player.Events events) { publish(); }
++            @Override public void onPlayerError(PlaybackException failure) {
++                error = "This stream could not be played";
++                android.util.Log.w("ArcWidgets", "Archive stream failed: " + failure.getErrorCodeName(), failure);
++                publish();
++            }
++        });
++    }
++
++    boolean selected() { return !queue.isEmpty(); }
++
++    void load(List<Map<String, String>> tracks, int selected) {
++        if (tracks == null || selected < 0 || selected >= tracks.size()) return;
++        var items = new ArrayList<MediaItem>();
++        for (var track : tracks) {
++            var uri = Uri.parse(track.get("url"));
++            if (!"https".equals(uri.getScheme()) || !"archive.org".equals(uri.getHost())
++                    || uri.getPath() == null || !uri.getPath().startsWith("/download/")) {
++                throw new IllegalArgumentException("Invalid stream URL");
++            }
++            items.add(MediaItem.fromUri(uri));
++        }
++        queue = tracks;
++        error = null;
++        player.setMediaItems(items, selected, 0);
++        player.prepare();
++        player.play();
++        publish();
++    }
++
++    private void resume() {
++        if (!selected()) return;
++        if (error != null) {
++            error = null;
++            player.prepare();
++        } else if (player.getPlaybackState() == Player.STATE_ENDED) {
++            player.seekTo(0);
++        }
++        player.play();
++    }
++
++    void control(String action) {
++        switch (action) {
++            case "previous" -> {
++                if (player.hasPreviousMediaItem()) {
++                    error = null;
++                    player.seekToPreviousMediaItem();
++                    if (player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
++                }
++            }
++            case "next" -> {
++                if (player.hasNextMediaItem()) {
++                    error = null;
++                    player.seekToNextMediaItem();
++                    if (player.getPlaybackState() == Player.STATE_IDLE) player.prepare();
++                }
++            }
++            default -> {
++                if (player.getPlayWhenReady() && error == null
++                        && player.getPlaybackState() != Player.STATE_ENDED) player.pause();
++                else resume();
++            }
++        }
++    }
++
++    private void publish() {
++        final boolean selected = selected();
++        session.setActive(selected);
++        if (!selected) return;
++        var track = queue.get(player.getCurrentMediaItemIndex());
++        session.setMetadata(new MediaMetadata.Builder()
++                .putString(MediaMetadata.METADATA_KEY_TITLE, track.get("title"))
++                .putString(MediaMetadata.METADATA_KEY_ARTIST, track.get("artist")).build());
++        int state = error != null ? PlaybackState.STATE_ERROR
++                : player.getPlaybackState() == Player.STATE_BUFFERING ? PlaybackState.STATE_BUFFERING
++                : player.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
++        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
++                | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP;
++        if (player.hasPreviousMediaItem()) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
++        if (player.hasNextMediaItem()) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
++        session.setPlaybackState(new PlaybackState.Builder()
++                .setState(state, player.getCurrentPosition(), player.isPlaying() ? 1 : 0)
++                .setActions(actions).build());
++    }
++
++    Map<String, Object> state() {
++        var result = new HashMap<String, Object>();
++        if (!selected()) return result;
++        var track = queue.get(player.getCurrentMediaItemIndex());
++        result.put("nativeStream", true);
++        result.put("active", true);
++        result.put("playing", player.isPlaying());
++        result.put("loading", player.getPlaybackState() == Player.STATE_BUFFERING);
++        result.put("title", track.get("title"));
++        result.put("artist", track.get("artist"));
++        result.put("previous", player.hasPreviousMediaItem());
++        result.put("next", player.hasNextMediaItem());
++        if (error != null) result.put("error", error);
++        if (player.getDuration() > 0) {
++            result.put("progress", Math.min(1d, (double) player.getCurrentPosition() / player.getDuration()));
++        }
++        return result;
++    }
++
++    void clear() {
++        queue = java.util.Collections.emptyList();
++        player.stop();
++        player.clearMediaItems();
++        session.setActive(false);
++    }
++
++    void close() {
++        clear();
++        player.release();
++        session.release();
++    }
++}
++
