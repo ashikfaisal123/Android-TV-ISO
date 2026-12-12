@@ -115,3 +115,34 @@ index b77c871..59912f1 100755
  			echo "$project: already has \"$subject\""
  			continue
  		fi
+diff --git a/patches/external/zstd/0001-allow-pc-containerd-to-link-libzstd.patch b/patches/external/zstd/0001-allow-pc-containerd-to-link-libzstd.patch
+new file mode 100644
+index 0000000..fce0b69
+--- /dev/null
++++ b/patches/external/zstd/0001-allow-pc-containerd-to-link-libzstd.patch
+@@ -0,0 +1,25 @@
++From 5c13e30d12771a2b9ec1177195b0027ffae55bca Mon Sep 17 00:00:00 2001
++From: Android Build <android-build@local.invalid>
++Date: Sat, 12 Dec 2026 12:57:54 -0500
++Subject: [PATCH] zstd: allow PcTerminal containerd to link libzstd
++
++Change-Id: I6bc63c3ee1e990babcaa488222d20cd2a6182f23
++---
++ Android.bp | 1 +
++ 1 file changed, 1 insertion(+)
++
++diff --git a/Android.bp b/Android.bp
++index 51f5d11..2cffd3e 100644
++--- a/Android.bp
+++++ b/Android.bp
++@@ -81,6 +81,7 @@ cc_library {
++         "//external/squashfs-tools/squashfs-tools:__subpackages__",
++         "//external/stg:__subpackages__",
++         "//frameworks/libs/binary_translation/tools:__subpackages__",
+++        "//packages/apps/PcTerminal/containerd",
++         "//packages/modules/adb:__subpackages__",
++         "//packages/modules/Connectivity/bpf/loader", // For standalone 'netbpfloader' cli test util
++         "//system/logging/logd:__subpackages__",
++-- 
++2.53.0
++
