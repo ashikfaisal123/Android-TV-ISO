@@ -1678,7 +1678,7 @@ index 59ebbfa..755fdc0 100644
                  child: const Icon(
                    Icons.settings_outlined,
 diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index 358c130..0831637 100644
+index 358c130..5619a80 100644
 --- a/android/app/src/main/AndroidManifest.xml
 +++ b/android/app/src/main/AndroidManifest.xml
 @@ -42,8 +42,11 @@
@@ -1714,7 +1714,7 @@ index 358c130..0831637 100644
          <service
              android:name=".ClockScreensaverService"
              android:exported="true"
-@@ -125,5 +133,13 @@
+@@ -125,5 +133,18 @@
                  android:name="android.support.FILE_PROVIDER_PATHS"
                  android:resource="@xml/provider_paths" />
          </provider>
@@ -1726,6 +1726,11 @@ index 358c130..0831637 100644
 +                <action android:name="android.service.notification.NotificationListenerService" />
 +            </intent-filter>
 +        </service>
++        <activity android:name="com.omeda.arc.WidgetMusicActivity"
++            android:theme="@android:style/Theme.Material.NoActionBar"
++            android:exported="false"
++            android:screenOrientation="landscape"
++            android:hardwareAccelerated="true" />
      </application>
  </manifest>
 diff --git a/lib/providers/apps_service.dart b/lib/providers/apps_service.dart
@@ -2260,7 +2265,7 @@ index 6b4d3c7..b812572 100644
                       future: _hasCustomBannerFuture,
                       builder: (context, snapshot) {
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-index a3c4198..2406d18 100644
+index a3c4198..8ad0899 100644
 --- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
 +++ b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
 @@ -164,6 +164,7 @@ public class MainActivity extends FlutterActivity {
@@ -2279,7 +2284,7 @@ index a3c4198..2406d18 100644
  
          BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
  
-@@ -201,6 +203,34 @@ public class MainActivity extends FlutterActivity {
+@@ -201,6 +203,39 @@ public class MainActivity extends FlutterActivity {
                  case "applicationExists" -> result.success(applicationExists(call.arguments()));
                  case "launchActivityFromAction" -> result.success(launchActivityFromAction(call.arguments()));
                  case "launchApp" -> result.success(launchApp(call.arguments()));
@@ -2309,12 +2314,17 @@ index a3c4198..2406d18 100644
 +                case "arcWidgetMediaState" -> result.success(widgetStream != null && widgetStream.selected()
 +                        ? widgetStream.state() : widgetMediaState());
 +                case "arcWidgetMediaAccess" -> result.success(tryStartActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
++                case "arcWidgetFullMusic" -> {
++                    if (widgetStream != null) widgetStream.clear();
++                    result.success(tryStartActivity(new Intent(this, WidgetMusicActivity.class)
++                            .putExtra(WidgetMusicActivity.EXTRA_QUERY, (String) call.arguments())));
++                }
 +                case "arcWidgetOpenMusic" -> result.success(openWidgetMusicApp());
 +                case "arcWidgetPickPhotos" -> pickWidgetPhotos(result);
                  case "openSettings" -> result.success(openSettings());
                  case "installApk" -> result.success(installApk(call.arguments()));
                  case "getPrimaryAbi" -> result.success(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : null);
-@@ -481,11 +511,16 @@ public class MainActivity extends FlutterActivity {
+@@ -481,11 +516,16 @@ public class MainActivity extends FlutterActivity {
          return map;
      }
  
@@ -2331,7 +2341,7 @@ index a3c4198..2406d18 100644
              ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
              // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
              // only; getActivityBanner falls back to the application banner when the activity has none.
-@@ -675,6 +710,13 @@ public class MainActivity extends FlutterActivity {
+@@ -675,6 +715,13 @@ public class MainActivity extends FlutterActivity {
  
      @Override
      protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -2345,7 +2355,7 @@ index a3c4198..2406d18 100644
          if (requestCode == REQUEST_CODE_FILE_EXPLORER && pendingFileExplorerResult != null) {
              String uri = resultCode == RESULT_OK && data != null && data.getData() != null
                      ? data.getData().toString()
-@@ -686,6 +728,266 @@ public class MainActivity extends FlutterActivity {
+@@ -686,6 +733,266 @@ public class MainActivity extends FlutterActivity {
          super.onActivityResult(requestCode, resultCode, data);
      }
  
@@ -2729,10 +2739,10 @@ index e1a38e2..d1a8cb7 100644
                    leading: const Icon(Icons.settings_outlined),
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..0333bfe
+index 0000000..38818ff
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,2633 @@
+@@ -0,0 +1,2650 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
@@ -3048,6 +3058,7 @@ index 0000000..0333bfe
 +              ],
 +              if (id == 'music')
 +                choice('Catalog', 'catalog', const [
++                  'Full songs',
 +                  'Song previews',
 +                  'Independent releases',
 +                ]),
@@ -4746,6 +4757,24 @@ index 0000000..0333bfe
 +  Future<void> _searchSongs() async {
 +    final query = _songQuery.text.trim();
 +    if (query.length < 2 || _searching) return;
++    final catalog = _option(widget.prefs, widget.id, 'catalog', 'Full songs');
++    if (catalog == 'Full songs') {
++      try {
++        setState(() => _searching = true);
++        final opened = await _platform.invokeMethod<bool>(
++          'arcWidgetFullMusic',
++          query,
++        );
++        if (mounted && opened != true)
++          setState(() => _searchMessage = 'Could not open YouTube inside Arc.');
++      } on PlatformException {
++        if (mounted)
++          setState(() => _searchMessage = 'Could not open YouTube inside Arc.');
++      } finally {
++        if (mounted) setState(() => _searching = false);
++      }
++      return;
++    }
 +    final current = ++_searchRequest;
 +    setState(() {
 +      _searching = true;
@@ -4753,9 +4782,7 @@ index 0000000..0333bfe
 +      _tracks = [];
 +    });
 +    try {
-+      final previews =
-+          _option(widget.prefs, widget.id, 'catalog', 'Song previews') ==
-+          'Song previews';
++      final previews = catalog == 'Song previews';
 +      final results = previews
 +          ? await _deezerTracks(query)
 +          : await _archiveTracks(query);
@@ -4804,16 +4831,16 @@ index 0000000..0333bfe
 +              textInputAction: TextInputAction.search,
 +              decoration: InputDecoration(
 +                isDense: true,
-+                labelText:
-+                    _option(
-+                          widget.prefs,
-+                          widget.id,
-+                          'catalog',
-+                          'Song previews',
-+                        ) ==
-+                        'Song previews'
-+                    ? 'Deezer · song previews'
-+                    : 'Search Archive music',
++                labelText: switch (_option(
++                  widget.prefs,
++                  widget.id,
++                  'catalog',
++                  'Full songs',
++                )) {
++                  'Song previews' => 'Deezer · song previews',
++                  'Independent releases' => 'Search Archive music',
++                  _ => 'YouTube · full songs',
++                },
 +              ),
 +            ),
 +          ),
@@ -5552,6 +5579,185 @@ index 0000000..3366d4a
 +        clear();
 +        player.release();
 +        session.release();
++    }
++}
++
+diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMusicActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMusicActivity.java
+new file mode 100644
+index 0000000..a0c41c0
+--- /dev/null
++++ b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMusicActivity.java
+@@ -0,0 +1,173 @@
++
++package com.omeda.arc;
++
++import android.app.Activity;
++import android.graphics.Color;
++import android.net.Uri;
++import android.os.Bundle;
++import android.view.Gravity;
++import android.view.View;
++import android.view.WindowInsets;
++import android.view.WindowInsetsController;
++import android.webkit.WebChromeClient;
++import android.webkit.WebResourceError;
++import android.webkit.WebResourceRequest;
++import android.webkit.WebView;
++import android.webkit.WebViewClient;
++import android.widget.Button;
++import android.widget.FrameLayout;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++
++/** Hosts YouTube search and foreground playback inside Arc. */
++public final class WidgetMusicActivity extends Activity {
++    static final String EXTRA_QUERY = "query";
++    private FrameLayout root;
++    private LinearLayout page;
++    private WebView web;
++    private View fullscreen;
++    private WebChromeClient.CustomViewCallback fullscreenCallback;
++    private TextView status;
++
++    @Override
++    protected void onCreate(Bundle state) {
++        super.onCreate(state);
++        String search = getIntent().getStringExtra(EXTRA_QUERY);
++        if (search == null || search.trim().isEmpty()) {
++            finish();
++            return;
++        }
++        root = new FrameLayout(this);
++        root.setBackgroundColor(Color.BLACK);
++        page = new LinearLayout(this);
++        page.setOrientation(LinearLayout.VERTICAL);
++        page.setBackgroundColor(0xff10151d);
++        root.addView(page, new FrameLayout.LayoutParams(-1, -1));
++        setContentView(root);
++        hideBars();
++
++        var toolbar = new LinearLayout(this);
++        toolbar.setGravity(Gravity.CENTER_VERTICAL);
++        var back = new Button(this);
++        back.setText("Back to Arc");
++        back.setOnClickListener(view -> finish());
++        toolbar.addView(back);
++        status = new TextView(this);
++        status.setTextColor(0xffeeeeee);
++        status.setText("YouTube music search");
++        toolbar.addView(status);
++        page.addView(toolbar);
++
++        web = new WebView(this);
++        web.setBackgroundColor(0xff0f0f0f);
++        page.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
++        var settings = web.getSettings();
++        settings.setJavaScriptEnabled(true);
++        settings.setDomStorageEnabled(true);
++        settings.setAllowFileAccess(false);
++        settings.setAllowContentAccess(false);
++        settings.setMediaPlaybackRequiresUserGesture(true);
++        settings.setSupportMultipleWindows(false);
++        web.setFocusable(true);
++        web.setWebViewClient(new WebViewClient() {
++            @Override
++            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
++                if (!request.isForMainFrame()) return false;
++                var uri = request.getUrl();
++                return !"https".equals(uri.getScheme()) || !isYouTube(uri.getHost());
++            }
++
++            @Override
++            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
++                if (request.isForMainFrame()) status.setText("YouTube could not load. Press Back to retry.");
++            }
++        });
++        web.setWebChromeClient(new WebChromeClient() {
++            @Override
++            public void onShowCustomView(View view, CustomViewCallback callback) {
++                if (fullscreen != null) {
++                    callback.onCustomViewHidden();
++                    return;
++                }
++                fullscreen = view;
++                fullscreenCallback = callback;
++                page.setVisibility(View.GONE);
++                root.addView(view, new FrameLayout.LayoutParams(-1, -1));
++                view.requestFocus();
++                hideBars();
++            }
++
++            @Override
++            public void onHideCustomView() {
++                exitFullscreen();
++            }
++        });
++        Uri url = Uri.parse("https://www.youtube.com/results").buildUpon()
++                .appendQueryParameter("search_query", search.trim()).build();
++        if (state == null || web.restoreState(state) == null) web.loadUrl(url.toString());
++        web.requestFocus();
++    }
++
++    private static boolean isYouTube(String host) {
++        return "www.youtube.com".equals(host) || "m.youtube.com".equals(host)
++                || "youtube.com".equals(host) || "consent.youtube.com".equals(host);
++    }
++
++    private void hideBars() {
++        if (android.os.Build.VERSION.SDK_INT >= 30) {
++            var controller = getWindow().getInsetsController();
++            if (controller != null) {
++                controller.hide(WindowInsets.Type.systemBars());
++                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
++            }
++        } else {
++            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
++                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
++        }
++    }
++
++    private void exitFullscreen() {
++        if (fullscreen == null) return;
++        root.removeView(fullscreen);
++        fullscreen = null;
++        page.setVisibility(View.VISIBLE);
++        var callback = fullscreenCallback;
++        fullscreenCallback = null;
++        if (callback != null) callback.onCustomViewHidden();
++        hideBars();
++    }
++
++    @Override public void onBackPressed() {
++        if (fullscreen != null) exitFullscreen();
++        else if (web != null && web.canGoBack()) web.goBack();
++        else finish();
++    }
++
++    @Override protected void onPause() {
++        if (web != null) web.onPause();
++        super.onPause();
++    }
++
++    @Override protected void onResume() {
++        super.onResume();
++        if (web != null) web.onResume();
++        hideBars();
++    }
++
++    @Override protected void onSaveInstanceState(Bundle state) {
++        if (web != null) web.saveState(state);
++        super.onSaveInstanceState(state);
++    }
++
++    @Override protected void onDestroy() {
++        exitFullscreen();
++        if (web != null) {
++            page.removeView(web);
++            web.stopLoading();
++            web.destroy();
++            web = null;
++        }
++        super.onDestroy();
 +    }
 +}
 +
