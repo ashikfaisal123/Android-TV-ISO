@@ -214,7 +214,7 @@ grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial.txt
 grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
-grep -F 'TVTEST Arc versionCode=4149' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Arc versionCode=4151' evidence/installed-reboot-serial.txt
 grep -F 'local.minipc.arciconmatch' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc wallpaper rotation service active' evidence/installed-reboot-serial.txt

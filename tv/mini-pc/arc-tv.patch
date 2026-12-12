@@ -1670,7 +1670,7 @@ index 59ebbfa..755fdc0 100644
                  child: const Icon(
                    Icons.settings_outlined,
 diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index 358c130..4252d08 100644
+index 358c130..0831637 100644
 --- a/android/app/src/main/AndroidManifest.xml
 +++ b/android/app/src/main/AndroidManifest.xml
 @@ -42,8 +42,11 @@
@@ -1706,6 +1706,20 @@ index 358c130..4252d08 100644
          <service
              android:name=".ClockScreensaverService"
              android:exported="true"
+@@ -125,5 +133,13 @@
+                 android:name="android.support.FILE_PROVIDER_PATHS"
+                 android:resource="@xml/provider_paths" />
+         </provider>
++        <service android:name="com.omeda.arc.WidgetMediaListener"
++            android:exported="false"
++            android:label="Arc music widget"
++            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
++            <intent-filter>
++                <action android:name="android.service.notification.NotificationListenerService" />
++            </intent-filter>
++        </service>
+     </application>
+ </manifest>
 diff --git a/lib/providers/apps_service.dart b/lib/providers/apps_service.dart
 index 5780e20..ce76666 100644
 --- a/lib/providers/apps_service.dart
@@ -2238,7 +2252,7 @@ index 6b4d3c7..b812572 100644
                       future: _hasCustomBannerFuture,
                       builder: (context, snapshot) {
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-index a3c4198..a5412d2 100644
+index a3c4198..9c2fadf 100644
 --- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
 +++ b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
 @@ -172,6 +172,7 @@ public class MainActivity extends FlutterActivity {
@@ -2249,7 +2263,7 @@ index a3c4198..a5412d2 100644
  
          BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
  
-@@ -201,6 +202,25 @@ public class MainActivity extends FlutterActivity {
+@@ -201,6 +202,19 @@ public class MainActivity extends FlutterActivity {
                  case "applicationExists" -> result.success(applicationExists(call.arguments()));
                  case "launchActivityFromAction" -> result.success(launchActivityFromAction(call.arguments()));
                  case "launchApp" -> result.success(launchApp(call.arguments()));
@@ -2261,21 +2275,15 @@ index a3c4198..a5412d2 100644
 +                    getSystemService(android.app.ActivityManager.class).getMemoryInfo(memory);
 +                    result.success(memory.totalMem > 0 ? 1.0 - (double) memory.availMem / memory.totalMem : null);
 +                }
-+                case "arcWidgetMedia" -> {
-+                    int key = switch ((String) call.arguments()) {
-+                        case "previous" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS;
-+                        case "next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT;
-+                        default -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
-+                    };
-+                    var audio = getSystemService(android.media.AudioManager.class);
-+                    audio.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key));
-+                    audio.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key));
-+                    result.success(null);
-+                }
++                case "arcWidgetMedia" -> result.success(controlWidgetMedia(call.arguments()));
++                case "arcWidgetMediaState" -> result.success(widgetMediaState());
++                case "arcWidgetMediaAccess" -> result.success(tryStartActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
++                case "arcWidgetOpenMusic" -> result.success(openWidgetMusicApp());
++                case "arcWidgetPickPhotos" -> pickWidgetPhotos(result);
                  case "openSettings" -> result.success(openSettings());
                  case "installApk" -> result.success(installApk(call.arguments()));
                  case "getPrimaryAbi" -> result.success(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : null);
-@@ -481,11 +501,16 @@ public class MainActivity extends FlutterActivity {
+@@ -481,11 +495,16 @@ public class MainActivity extends FlutterActivity {
          return map;
      }
  
@@ -2292,6 +2300,260 @@ index a3c4198..a5412d2 100644
              ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
              // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
              // only; getActivityBanner falls back to the application banner when the activity has none.
+@@ -675,6 +694,13 @@ public class MainActivity extends FlutterActivity {
+ 
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
++        if (requestCode == ARC_WIDGET_PHOTOS && pendingWidgetPhotos != null) {
++            var result = pendingWidgetPhotos;
++            pendingWidgetPhotos = null;
++            if (resultCode == RESULT_OK && data != null) importWidgetPhotos(data, result);
++            else result.success(null);
++            return;
++        }
+         if (requestCode == REQUEST_CODE_FILE_EXPLORER && pendingFileExplorerResult != null) {
+             String uri = resultCode == RESULT_OK && data != null && data.getData() != null
+                     ? data.getData().toString()
+@@ -686,6 +712,239 @@ public class MainActivity extends FlutterActivity {
+         super.onActivityResult(requestCode, resultCode, data);
+     }
+ 
++
++    private static final int ARC_WIDGET_PHOTOS = 4014;
++    private MethodChannel.Result pendingWidgetPhotos;
++
++    private void pickWidgetPhotos(MethodChannel.Result result) {
++        if (pendingWidgetPhotos != null) {
++            result.error("picker_busy", "Photo picker is already open", null);
++            return;
++        }
++        var intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
++                .addCategory(Intent.CATEGORY_OPENABLE)
++                .setType("image/*")
++                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
++        try {
++            pendingWidgetPhotos = result;
++            startActivityForResult(intent, ARC_WIDGET_PHOTOS);
++        } catch (ActivityNotFoundException failure) {
++            pendingWidgetPhotos = null;
++            result.error("no_photo_picker", "Android Files is unavailable", null);
++        }
++    }
++
++    private void importWidgetPhotos(Intent data, MethodChannel.Result result) {
++        var selections = new java.util.LinkedHashSet<Uri>();
++        if (data.getClipData() != null) {
++            var clip = data.getClipData();
++            for (int index = 0; index < clip.getItemCount(); index++) {
++                selections.add(clip.getItemAt(index).getUri());
++            }
++        }
++        if (data.getData() != null) selections.add(data.getData());
++        imageExecutor.execute(() -> {
++            var saved = new ArrayList<Map<String, String>>();
++            var folder = new File(getFilesDir(), "widget-slideshow");
++            for (Uri uri : selections) {
++                if (uri == null) continue;
++                File target = null;
++                Bitmap picture = null;
++                try {
++                    picture = decodeWidgetPhoto(uri);
++                    if (picture == null) continue;
++                    if (!folder.isDirectory() && !folder.mkdirs()) {
++                        throw new IOException("Can't create the slideshow folder");
++                    }
++                    target = File.createTempFile("photo-", ".png", folder);
++                    try (var output = new FileOutputStream(target)) {
++                        if (!picture.compress(Bitmap.CompressFormat.PNG, 100, output)) {
++                            throw new IOException("Can't store the photo");
++                        }
++                    }
++                    var photo = new HashMap<String, String>();
++                    photo.put("path", target.getAbsolutePath());
++                    photo.put("name", widgetPhotoName(uri));
++                    saved.add(photo);
++                } catch (IOException | RuntimeException failure) {
++                    if (target != null) target.delete();
++                    android.util.Log.w("ArcWidgets", "Unable to import selected photo", failure);
++                } finally {
++                    if (picture != null) picture.recycle();
++                }
++            }
++            var report = new HashMap<String, Object>();
++            report.put("photos", saved);
++            report.put("failed", selections.size() - saved.size());
++            runOnUiThread(() -> result.success(report));
++        });
++    }
++
++    private Bitmap decodeWidgetPhoto(Uri uri) throws IOException {
++        final int edge = 1600;
++        if (Build.VERSION.SDK_INT >= 28) {
++            return android.graphics.ImageDecoder.decodeBitmap(
++                    android.graphics.ImageDecoder.createSource(getContentResolver(), uri),
++                    (decoder, info, source) -> {
++                        var size = info.getSize();
++                        int longest = Math.max(size.getHeight(), size.getWidth());
++                        if (longest > edge) {
++                            decoder.setTargetSize(Math.max(1, size.getWidth() * edge / longest),
++                                    Math.max(1, size.getHeight() * edge / longest));
++                        }
++                        decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
++                    });
++        }
++        var options = new BitmapFactory.Options();
++        options.inJustDecodeBounds = true;
++        try (var input = getContentResolver().openInputStream(uri)) {
++            BitmapFactory.decodeStream(input, null, options);
++        }
++        options.inJustDecodeBounds = false;
++        options.inSampleSize = 1;
++        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > edge) {
++            options.inSampleSize *= 2;
++        }
++        try (var input = getContentResolver().openInputStream(uri)) {
++            return BitmapFactory.decodeStream(input, null, options);
++        }
++    }
++
++    private String widgetPhotoName(Uri uri) {
++        try (var cursor = getContentResolver().query(uri,
++                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
++            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) return cursor.getString(0);
++        } catch (RuntimeException ignored) {
++            // Display names are optional for document providers.
++        }
++        return "Photo";
++    }
++
++    private android.media.session.MediaController widgetMediaController() {
++        var listener = new ComponentName(this, WidgetMediaListener.class);
++        try {
++            var sessions = getSystemService(android.media.session.MediaSessionManager.class)
++                    .getActiveSessions(listener);
++            for (var session : sessions) {
++                var state = session.getPlaybackState();
++                if (state != null && state.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
++                    return session;
++                }
++            }
++            for (var session : sessions) {
++                var state = session.getPlaybackState();
++                if (state != null && state.getState() == android.media.session.PlaybackState.STATE_PAUSED) {
++                    return session;
++                }
++            }
++            return sessions.isEmpty() ? null : sessions.get(0);
++        } catch (SecurityException denied) {
++            return null;
++        }
++    }
++
++    private Map<String, Object> widgetMediaState() {
++        var listener = new ComponentName(this, WidgetMediaListener.class);
++        boolean enabled = Build.VERSION.SDK_INT >= 27
++                ? getSystemService(android.app.NotificationManager.class)
++                        .isNotificationListenerAccessGranted(listener)
++                : android.provider.Settings.Secure.getString(getContentResolver(),
++                        "enabled_notification_listeners") != null
++                        && android.provider.Settings.Secure.getString(getContentResolver(),
++                                "enabled_notification_listeners").contains(listener.flattenToString());
++        var controller = enabled ? widgetMediaController() : null;
++        var result = new HashMap<String, Object>();
++        result.put("linked", enabled);
++        result.put("active", controller != null);
++        if (controller == null) {
++            result.put("playing", getSystemService(android.media.AudioManager.class).isMusicActive());
++            return result;
++        }
++        var playback = controller.getPlaybackState();
++        var metadata = controller.getMetadata();
++        result.put("playing", playback != null
++                && playback.getState() == android.media.session.PlaybackState.STATE_PLAYING);
++        if (metadata != null) {
++            result.put("title", metadata.getString(android.media.MediaMetadata.METADATA_KEY_TITLE));
++            result.put("artist", metadata.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST));
++        }
++        if (playback != null) {
++            long actions = playback.getActions();
++            result.put("previous", (actions & android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0);
++            result.put("next", (actions & android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
++            if (metadata != null && metadata.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) > 0) {
++                long duration = metadata.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION);
++                long position = playback.getPosition();
++                if (Boolean.TRUE.equals(result.get("playing")) && playback.getLastPositionUpdateTime() > 0) {
++                    position += (long) ((android.os.SystemClock.elapsedRealtime()
++                            - playback.getLastPositionUpdateTime()) * playback.getPlaybackSpeed());
++                }
++                result.put("progress", Math.min(1.0, Math.max(0.0, (double) position / duration)));
++            }
++        }
++        return result;
++    }
++
++    private boolean controlWidgetMedia(String action) {
++        var controller = widgetMediaController();
++        var state = controller == null ? null : controller.getPlaybackState();
++        if (state != null) {
++            var controls = controller.getTransportControls();
++            long actions = state.getActions();
++            if ("previous".equals(action)
++                    && (actions & android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0) {
++                controls.skipToPrevious();
++                return true;
++            }
++            if ("next".equals(action)
++                    && (actions & android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT) != 0) {
++                controls.skipToNext();
++                return true;
++            }
++            if ("playPause".equals(action)) {
++                if (state.getState() == android.media.session.PlaybackState.STATE_PLAYING
++                        && (actions & android.media.session.PlaybackState.ACTION_PAUSE) != 0) {
++                    controls.pause();
++                    return true;
++                }
++                if (state.getState() != android.media.session.PlaybackState.STATE_PLAYING
++                        && (actions & android.media.session.PlaybackState.ACTION_PLAY) != 0) {
++                    controls.play();
++                    return true;
++                }
++            }
++        }
++        int key = switch (action) {
++            case "previous" -> android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS;
++            case "next" -> android.view.KeyEvent.KEYCODE_MEDIA_NEXT;
++            default -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
++        };
++        var audio = getSystemService(android.media.AudioManager.class);
++        long when = android.os.SystemClock.uptimeMillis();
++        var down = new android.view.KeyEvent(when, when, android.view.KeyEvent.ACTION_DOWN, key, 0);
++        var up = android.view.KeyEvent.changeAction(down, android.view.KeyEvent.ACTION_UP);
++        if (controller != null && controller.dispatchMediaButtonEvent(down)) {
++            controller.dispatchMediaButtonEvent(up);
++        } else {
++            audio.dispatchMediaKeyEvent(down);
++            audio.dispatchMediaKeyEvent(up);
++        }
++        return controller != null || audio.isMusicActive();
++    }
++
++    private boolean openWidgetMusicApp() {
++        for (var packageName : java.util.Arrays.asList("org.videolan.vlc", "org.oxycblt.auxio",
++                "org.akanework.gramophone", "com.metrolist.music")) {
++            var manager = getPackageManager();
++            var intent = manager.getLeanbackLaunchIntentForPackage(packageName);
++            if (intent == null) intent = manager.getLaunchIntentForPackage(packageName);
++            if (intent != null && tryStartActivity(intent)) return true;
++        }
++        return tryStartActivity(Intent.makeMainSelectorActivity(
++                Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC));
++    }
++
++
+     /**
+      * Lists installed Projectivy wallpaper provider plugins (e.g. Aerial Views)
+      * so they can be used as a wallpaper source. The plugin contract:
 diff --git a/lib/flauncher.dart b/lib/flauncher.dart
 index 5b78ce3..0025fb6 100644
 --- a/lib/flauncher.dart
@@ -2409,10 +2671,10 @@ index e1a38e2..d1a8cb7 100644
                    leading: const Icon(Icons.settings_outlined),
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..242d8ce
+index 0000000..7bd8034
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,1176 @@
+@@ -0,0 +1,1637 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
@@ -2422,11 +2684,7 @@ index 0000000..242d8ce
 +import 'package:flutter/services.dart';
 +import 'package:http/http.dart' as http;
 +import 'package:intl/intl.dart';
-+import 'package:path_provider/path_provider.dart';
 +import 'package:shared_preferences/shared_preferences.dart';
-+
-+import '../flauncher_channel.dart';
-+import 'tv_media_picker.dart';
 +
 +const _catalog = <String, (String, IconData)>{
 +  'clock': ('Clock', Icons.schedule),
@@ -2453,7 +2711,6 @@ index 0000000..242d8ce
 +
 +class _HomeWidgetSettingsState extends State<HomeWidgetSettings> {
 +  SharedPreferences? _prefs;
-+  bool _busy = false;
 +
 +  @override
 +  void initState() {
@@ -2469,43 +2726,6 @@ index 0000000..242d8ce
 +    if (mounted) setState(() {});
 +  }
 +
-+  Future<void> _addPhoto() async {
-+    if (_busy) return;
-+    setState(() => _busy = true);
-+    File? saved;
-+    try {
-+      final photo = await TvMediaPicker.show(
-+        context,
-+        mode: TvMediaPickerMode.image,
-+      );
-+      if (photo == null) return;
-+      final directory = await getApplicationDocumentsDirectory();
-+      final bytes = photo.path != null && await File(photo.path!).exists()
-+          ? await File(photo.path!).readAsBytes()
-+          : await FLauncherChannel().loadContentUriImage(photo.uri);
-+      if (bytes.isEmpty) throw const FormatException('Empty image');
-+      saved = File(
-+        '${directory.path}/widget-photo-${DateTime.now().microsecondsSinceEpoch}',
-+      );
-+      await saved.writeAsBytes(bytes, flush: true);
-+      final prefs = _prefs!;
-+      final photos = prefs.getStringList(_photoKey) ?? [];
-+      if (!await prefs.setStringList(_photoKey, [...photos, saved.path])) {
-+        throw const FileSystemException('Could not save photo settings');
-+      }
-+      saved = null;
-+      _homeWidgets.notifyListeners();
-+    } catch (_) {
-+      if (saved != null && await saved.exists()) await saved.delete();
-+      if (mounted)
-+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-+          const SnackBar(content: Text('Could not add this photo.')),
-+        );
-+    } finally {
-+      if (mounted) setState(() => _busy = false);
-+    }
-+  }
-+
 +  @override
 +  Widget build(BuildContext context) {
 +    final prefs = _prefs;
@@ -2515,6 +2735,7 @@ index 0000000..242d8ce
 +      padding: const EdgeInsets.all(20),
 +      children: [
 +        Text('Add Widget', style: Theme.of(context).textTheme.headlineSmall),
++        const Text('On Home, hold OK on a widget to customize it.'),
 +        for (final entry in _catalog.entries) ...[
 +          OutlinedButton.icon(
 +            autofocus: entry.key == 'clock',
@@ -2531,25 +2752,6 @@ index 0000000..242d8ce
 +              '${enabled.contains(entry.key) ? 'Remove' : 'Add'} ${entry.value.$1}',
 +            ),
 +          ),
-+          if (enabled.contains(entry.key)) ...[
-+            _OpacityButtons(
-+              opacity: prefs.getInt('arc_widget_opacity_${entry.key}') ?? 35,
-+              change: (value) => _update(
-+                prefs.setInt('arc_widget_opacity_${entry.key}', value),
-+              ),
-+            ),
-+            TextButton(
-+              onPressed: () => _editWidget(context, prefs, entry.key),
-+              child: Text('Customize ' + entry.value.$1),
-+            ),
-+            if (entry.key == 'photos')
-+              TextButton(
-+                onPressed: _busy ? null : _addPhoto,
-+                child: Text(
-+                  'Add photo (${(prefs.getStringList(_photoKey) ?? []).length})',
-+                ),
-+              ),
-+          ],
 +          const SizedBox(height: 8),
 +        ],
 +      ],
@@ -2590,14 +2792,18 @@ index 0000000..242d8ce
 +  'Monochrome': (Color(0xff202020), Color(0xffeeeeee)),
 +  'Aurora': (Color(0xff271643), Color(0xffd0a9ff)),
 +  'Amber': (Color(0xff392414), Color(0xffffca83)),
++  'Glacier': (Color(0xff10283b), Color(0xffa0d4ff)),
++  'Ember': (Color(0xff361921), Color(0xffffa0a4)),
++  'Forest': (Color(0xff142c24), Color(0xfface2ab)),
++  'Plum': (Color(0xff361d36), Color(0xffffb2e3)),
 +};
 +const _styles = {
-+  'clock': ['Digital', 'Analog', 'Split', 'Terminal'],
-+  'weather': ['Conditions', 'Five days', 'Details'],
-+  'system': ['Bars', 'Meter', 'Percentage'],
-+  'music': ['Transport', 'Play only', 'Track skip'],
-+  'photos': ['Fill', 'Fit', 'Still'],
-+  'date': ['Full date', 'Day tile', 'ISO'],
++  'clock': ['Digital', 'Analog', 'Split', 'Terminal', 'Date and time', 'Orbit'],
++  'weather': ['Conditions', 'Five days', 'Details', 'Minimal'],
++  'system': ['Bars', 'Meter', 'Percentage', 'Line', 'Dial'],
++  'music': ['Now playing', 'Transport', 'Play only', 'Track skip'],
++  'photos': ['Fill', 'Fit', 'Still', 'Framed'],
++  'date': ['Full date', 'Day tile', 'ISO', 'Week number'],
 +};
 +
 +String _option(
@@ -2654,7 +2860,51 @@ index 0000000..242d8ce
 +                _styles[id]!,
 +              ),
 +              choice('Theme', 'theme', _themes.keys.toList()),
-+              choice('Shape', 'shape', const ['Rounded', 'Square', 'Pill']),
++              choice('Shape', 'shape', const [
++                'Rounded',
++                'Square',
++                'Pill',
++                'Outline radius',
++              ]),
++              if (_option(prefs, id, 'shape', 'Rounded') == 'Outline radius')
++                choice('Corner radius', 'radius', const [
++                  '8 dp',
++                  '16 dp',
++                  '25 dp',
++                  '48 dp',
++                ]),
++              choice('Border', 'border', const [
++                'Subtle',
++                'Off',
++                'Accent',
++                'Strong',
++              ]),
++              choice('Width', 'width', const [
++                'Size preset',
++                '20%',
++                '25%',
++                '33%',
++                '40%',
++                '50%',
++                '66%',
++                '75%',
++                '100%',
++              ]),
++              choice('Height', 'height', const [
++                'Size preset',
++                '145 dp',
++                '170 dp',
++                '200 dp',
++                '240 dp',
++                '300 dp',
++                '360 dp',
++              ]),
++              choice('Accent motion', 'motion', const [
++                'Off',
++                'Soft glow',
++                'Focus lift',
++              ]),
++              choice('Show title', 'title', const ['On', 'Off']),
 +              choice('Size', 'size', const [
 +                'Medium',
 +                'Small',
@@ -2688,13 +2938,62 @@ index 0000000..242d8ce
 +                  '12 hour',
 +                  '24 hour',
 +                ]),
-+              if (id == 'photos')
++              if (id == 'photos') ...[
 +                choice('Slide interval', 'interval', const [
 +                  '12 sec',
 +                  '6 sec',
 +                  '30 sec',
 +                  '60 sec',
 +                ]),
++                choice('Slide order', 'order', const ['In order', 'Shuffle']),
++                choice('Transition', 'transition', const [
++                  'Crossfade',
++                  'Slide',
++                  'Zoom',
++                  'None',
++                ]),
++                OutlinedButton(
++                  onPressed: () async {
++                    await _manageWidgetPhotos(context, prefs);
++                    if (context.mounted) refresh(() {});
++                  },
++                  child: Text(
++                    'Manage photos (' +
++                        (prefs.getStringList(_photoKey)?.length ?? 0)
++                            .toString() +
++                        ')',
++                  ),
++                ),
++              ],
++              if (id == 'music')
++                OutlinedButton(
++                  onPressed: () async {
++                    final confirmed = await showDialog<bool>(
++                      context: context,
++                      builder: (context) => AlertDialog(
++                        title: const Text('Link Android media sessions'),
++                        content: const Text(
++                          'Android uses notification access to let Arc list and control active playback. Arc reads media session details for this widget.',
++                        ),
++                        actions: [
++                          TextButton(
++                            onPressed: () => Navigator.pop(context, false),
++                            child: const Text('Cancel'),
++                          ),
++                          TextButton(
++                            onPressed: () => Navigator.pop(context, true),
++                            child: const Text('Open Android settings'),
++                          ),
++                        ],
++                      ),
++                    );
++                    if (confirmed == true)
++                      await _platform.invokeMethod<bool>(
++                        'arcWidgetMediaAccess',
++                      );
++                  },
++                  child: const Text('Manage media access'),
++                ),
 +              if (id == 'weather') ...[
 +                choice('Units', 'units', const ['Celsius', 'Fahrenheit']),
 +                _WidgetChoice(
@@ -2916,6 +3215,45 @@ index 0000000..242d8ce
 +        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
 +      ),
 +    };
++    if (style == 'Date and time')
++      return Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          FittedBox(
++            child: Text(
++              time,
++              style: TextStyle(
++                color: accent,
++                fontSize: 27,
++                fontWeight: FontWeight.bold,
++              ),
++            ),
++          ),
++          Text(
++            DateFormat.MMMEd().format(now),
++            maxLines: 1,
++            overflow: TextOverflow.ellipsis,
++          ),
++        ],
++      );
++    if (style == 'Orbit')
++      return Row(
++        children: [
++          SizedBox.square(
++            dimension: 54,
++            child: CircularProgressIndicator(
++              value: now.minute / 60,
++              backgroundColor: Colors.white24,
++              color: accent,
++              strokeWidth: 4,
++            ),
++          ),
++          const SizedBox(width: 12),
++          Flexible(
++            child: Text(time, style: TextStyle(color: accent, fontSize: 22)),
++          ),
++        ],
++      );
 +    if (style == 'Analog')
 +      return Row(
 +        children: [
@@ -3054,7 +3392,9 @@ index 0000000..242d8ce
 +            fontWeight: FontWeight.bold,
 +          ),
 +        ),
-+        if (style == 'Five days' && days > 0)
++        if (style == 'Minimal')
++          const SizedBox.shrink()
++        else if (style == 'Five days' && days > 0)
 +          Row(
 +            children: [
 +              for (var i = 0; i < days; i++)
@@ -3085,6 +3425,159 @@ index 0000000..242d8ce
 +      ],
 +    );
 +  }
++}
++
++Future<void> _addWidgetPhotos(
++  BuildContext context,
++  SharedPreferences prefs,
++) async {
++  try {
++    final result = await _platform.invokeMapMethod<String, dynamic>(
++      'arcWidgetPickPhotos',
++    );
++    if (result == null) return;
++    final choices = (result['photos'] as List).cast<Map>();
++    final files = prefs.getStringList(_photoKey) ?? [];
++    for (final choice in choices) {
++      final path = choice['path'] as String;
++      await prefs.setString('arc_photo_name_$path', choice['name'] as String);
++      files.add(path);
++    }
++    if (choices.isNotEmpty)
++      await _saveWidget(prefs.setStringList(_photoKey, files));
++    if (context.mounted && (result['failed'] as int) > 0) {
++      await showDialog<void>(
++        context: context,
++        builder: (context) => AlertDialog(
++          content: Text(
++            "Imported ${choices.length}. Couldn't open ${result['failed']} selected photos.",
++          ),
++          actions: [
++            TextButton(
++              onPressed: () => Navigator.pop(context),
++              child: const Text('OK'),
++            ),
++          ],
++        ),
++      );
++    }
++  } on PlatformException catch (error) {
++    if (!context.mounted) return;
++    await showDialog<void>(
++      context: context,
++      builder: (context) => AlertDialog(
++        content: Text(error.message ?? 'Could not open the photo picker.'),
++        actions: [
++          TextButton(
++            onPressed: () => Navigator.pop(context),
++            child: const Text('OK'),
++          ),
++        ],
++      ),
++    );
++  }
++}
++
++Future<void> _manageWidgetPhotos(
++  BuildContext context,
++  SharedPreferences prefs,
++) => showDialog<void>(
++  context: context,
++  builder: (context) => StatefulBuilder(
++    builder: (context, refresh) {
++      final files = prefs.getStringList(_photoKey) ?? [];
++      return AlertDialog(
++        title: const Text('Slideshow photos'),
++        content: SizedBox(
++          width: 420,
++          child: ListView(
++            shrinkWrap: true,
++            children: [
++              if (files.isEmpty) const Text('Add photos to start a slideshow.'),
++              for (var i = 0; i < files.length; i++)
++                ListTile(
++                  leading: Image.file(
++                    File(files[i]),
++                    width: 44,
++                    height: 44,
++                    fit: BoxFit.cover,
++                    cacheWidth: 96,
++                    errorBuilder: (_, _, _) =>
++                        const Icon(Icons.broken_image_outlined),
++                  ),
++                  title: Text(
++                    prefs.getString('arc_photo_name_${files[i]}') ??
++                        'Photo ${i + 1}',
++                    maxLines: 1,
++                    overflow: TextOverflow.ellipsis,
++                  ),
++                  trailing: IconButton(
++                    tooltip: 'Remove photo',
++                    icon: const Icon(Icons.remove_circle_outline),
++                    onPressed: () async {
++                      final path = files[i];
++                      final remaining = [...files]..removeAt(i);
++                      if (await prefs.setStringList(_photoKey, remaining)) {
++                        await prefs.remove('arc_photo_name_$path');
++                        _homeWidgets.notifyListeners();
++                        try {
++                          await File(path).delete();
++                        } on FileSystemException {}
++                      }
++                      if (context.mounted) refresh(() {});
++                    },
++                  ),
++                ),
++            ],
++          ),
++        ),
++        actions: [
++          TextButton(
++            onPressed: () async {
++              await _addWidgetPhotos(context, prefs);
++              if (context.mounted) refresh(() {});
++            },
++            child: const Text('Add photos'),
++          ),
++          TextButton(
++            onPressed: () => Navigator.pop(context),
++            child: const Text('Done'),
++          ),
++        ],
++      );
++    },
++  ),
++);
++
++class _HistoryLine extends CustomPainter {
++  final List<double> samples;
++  final Color color;
++  _HistoryLine(this.samples, this.color);
++  @override
++  void paint(Canvas canvas, Size size) {
++    if (samples.isEmpty) return;
++    final path = Path();
++    final step = size.width / math.max(1, samples.length - 1);
++    for (var i = 0; i < samples.length; i++) {
++      final y = 2 + (size.height - 4) * (1 - samples[i]);
++      if (i == 0) {
++        path.moveTo(0, y);
++      } else {
++        path.lineTo(i * step, y);
++      }
++    }
++    if (samples.length == 1) path.relativeLineTo(size.width, 0);
++    canvas.drawPath(
++      path,
++      Paint()
++        ..color = color
++        ..style = PaintingStyle.stroke
++        ..strokeWidth = 2.5,
++    );
++  }
++
++  @override
++  bool shouldRepaint(_HistoryLine oldDelegate) => true;
 +}
 +
 +class HomeWidgetShelf extends StatefulWidget {
@@ -3148,19 +3641,22 @@ index 0000000..242d8ce
 +                      for (final id in enabled)
 +                        SizedBox(
 +                          key: ValueKey(id),
-+                          width: switch (_option(prefs, id, 'size', 'Medium')) {
-+                            'Small' => math.min(
-+                              available,
-+                              math.max(195, width * .75),
-+                            ),
-+                            'Wide' ||
-+                            'Large' => math.min(available, width * 1.65),
-+                            _ => width,
-+                          },
++                          width:
++                              _customWidgetWidth(prefs, id, available) ??
++                              switch (_option(prefs, id, 'size', 'Medium')) {
++                                'Small' => math.min(
++                                  available,
++                                  math.max(195, width * .75),
++                                ),
++                                'Wide' ||
++                                'Large' => math.min(available, width * 1.65),
++                                _ => width,
++                              },
 +                          height:
-+                              _option(prefs, id, 'size', 'Medium') == 'Large'
-+                              ? 204
-+                              : 145,
++                              _customWidgetHeight(prefs, id) ??
++                              (_option(prefs, id, 'size', 'Medium') == 'Large'
++                                  ? 204
++                                  : 145),
 +                          child: _WidgetCard(
 +                            key: ValueKey(id),
 +                            id: id,
@@ -3183,6 +3679,22 @@ index 0000000..242d8ce
 +    },
 +  );
 +}
++
++double? _customWidgetWidth(
++  SharedPreferences prefs,
++  String id,
++  double available,
++) {
++  final percent = double.tryParse(
++    _option(prefs, id, 'width', '').replaceAll('%', ''),
++  );
++  return percent == null
++      ? null
++      : math.min(available, math.max(195, available * percent / 100));
++}
++
++double? _customWidgetHeight(SharedPreferences prefs, String id) =>
++    double.tryParse(_option(prefs, id, 'height', '').split(' ').first);
 +
 +class _WidgetCard extends StatefulWidget {
 +  final String id;
@@ -3207,7 +3719,9 @@ index 0000000..242d8ce
 +
 +class _WidgetCardState extends State<_WidgetCard> {
 +  Timer? _timer, _hold;
-+  bool _focused = false, _held = false, _editing = false;
++  bool _focused = false, _editing = false, _readingMusic = false, _held = false;
++  Map<String, dynamic> _music = {};
++  final _random = math.Random();
 +  int _weatherRequest = 0;
 +  Map<String, dynamic>? _forecast;
 +  bool _cached = false;
@@ -3229,7 +3743,7 @@ index 0000000..242d8ce
 +      'weather' => 900,
 +      'photos' => 6,
 +      'system' => 3,
-+      'music' => 0,
++      'music' => 2,
 +      _ => 15,
 +    };
 +    if (seconds > 0)
@@ -3332,6 +3846,8 @@ index 0000000..242d8ce
 +            _cached = true;
 +          });
 +      }
++    } else if (widget.id == 'music') {
++      await _refreshMusic();
 +    } else if (widget.id == 'system') {
 +      if (_sampling) return;
 +      _sampling = true;
@@ -3365,7 +3881,14 @@ index 0000000..242d8ce
 +          _photoElapsed += 6;
 +          if (_photoElapsed >= interval) {
 +            _photoElapsed -= interval;
-+            _photo = (_photo + 1) % widget.photos.length;
++            final length = widget.photos.length;
++            final step =
++                _option(widget.prefs, 'photos', 'order', 'In order') ==
++                        'Shuffle' &&
++                    length > 1
++                ? 1 + _random.nextInt(length - 1)
++                : 1;
++            _photo = (_photo + step) % length;
 +          }
 +        }
 +      });
@@ -3383,6 +3906,13 @@ index 0000000..242d8ce
 +    }
 +  }
 +
++  void _holdEditor() {
++    if (_held) return;
++    _held = true;
++    _hold?.cancel();
++    unawaited(_openEditor());
++  }
++
 +  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
 +    if (!node.hasPrimaryFocus ||
 +        !const [
@@ -3396,24 +3926,179 @@ index 0000000..242d8ce
 +    if (event is KeyDownEvent) {
 +      _held = false;
 +      _hold?.cancel();
-+      _hold = Timer(const Duration(milliseconds: 500), () {
-+        _held = true;
-+        unawaited(_openEditor());
-+      });
++      _hold = Timer(const Duration(milliseconds: 500), _holdEditor);
++    } else if (event is KeyRepeatEvent) {
++      _holdEditor();
 +    } else if (event is KeyUpEvent) {
 +      _hold?.cancel();
-+      if (!_held) unawaited(_openEditor());
 +    }
 +    return KeyEventResult.handled;
 +  }
 +
++  Future<void> _refreshMusic() async {
++    if (_readingMusic) return;
++    _readingMusic = true;
++    try {
++      final data = await _platform.invokeMapMethod<String, dynamic>(
++        'arcWidgetMediaState',
++      );
++      if (mounted && data != null) setState(() => _music = data);
++    } on PlatformException {
++      // Keep the last readable session while the player reloads.
++    } finally {
++      _readingMusic = false;
++    }
++  }
++
++  Future<void> _mediaAction(String action) async {
++    try {
++      await _platform.invokeMethod<bool>('arcWidgetMedia', action);
++      if (mounted) await _refreshMusic();
++    } on PlatformException {
++      if (mounted)
++        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
++          const SnackBar(content: Text('Could not send playback control.')),
++        );
++    }
++  }
++
++  Future<void> _openPlayer() async {
++    final opened = await _platform.invokeMethod<bool>('arcWidgetOpenMusic');
++    if (opened != true && mounted)
++      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
++        const SnackBar(
++          content: Text('Open your music player from All Apps first.'),
++        ),
++      );
++  }
++
 +  Widget _mediaButton(String label, IconData icon, String action) => IconButton(
 +    tooltip: label,
-+    onPressed: () async {
-+      await _platform.invokeMethod<void>('arcWidgetMedia', action);
-+    },
-+    icon: Icon(icon, color: Colors.white),
++    onPressed: _music['active'] == true && _music[action] == false
++        ? null
++        : () => _mediaAction(action),
++    icon: Icon(icon),
 +  );
++
++  Widget _musicContent(Color accent) {
++    final active = _music['active'] == true;
++    final playing = _music['playing'] == true;
++    final title = _music['title'] as String?;
++    final artist = _music['artist'] as String?;
++    final progress = (_music['progress'] as num?)?.toDouble();
++    return Column(
++      mainAxisSize: MainAxisSize.min,
++      crossAxisAlignment: CrossAxisAlignment.start,
++      children: [
++        if (_style == 'Now playing') ...[
++          Text(
++            active
++                ? [title, artist]
++                      .whereType<String>()
++                      .where((value) => value.isNotEmpty)
++                      .join(' · ')
++                : _music['linked'] == true
++                ? 'Open a player to start playback'
++                : playing
++                ? 'Playing · Hold OK to link'
++                : 'Open a player · Hold OK to link',
++            maxLines: 1,
++            overflow: TextOverflow.ellipsis,
++            style: TextStyle(color: accent),
++          ),
++          if (progress != null)
++            Padding(
++              padding: const EdgeInsets.only(top: 3),
++              child: LinearProgressIndicator(
++                value: progress,
++                color: accent,
++                minHeight: 2,
++              ),
++            ),
++        ],
++        FittedBox(
++          fit: BoxFit.scaleDown,
++          child: Row(
++            mainAxisSize: MainAxisSize.min,
++            children: [
++              if (_style != 'Play only')
++                _mediaButton('Previous track', Icons.skip_previous, 'previous'),
++              if (_style != 'Track skip')
++                _mediaButton(
++                  playing ? 'Pause' : 'Play or pause',
++                  playing ? Icons.pause : Icons.play_arrow,
++                  'playPause',
++                ),
++              if (_style != 'Play only')
++                _mediaButton('Next track', Icons.skip_next, 'next'),
++              if (!active)
++                IconButton(
++                  onPressed: _openPlayer,
++                  tooltip: 'Open music player',
++                  icon: const Icon(Icons.open_in_new),
++                ),
++            ],
++          ),
++        ),
++      ],
++    );
++  }
++
++  Widget _photoContent() {
++    if (widget.photos.isEmpty) return const Text('Hold OK to add photos');
++    final path =
++        widget.photos[_style == 'Still' ? 0 : _photo % widget.photos.length];
++    final transition = _option(
++      widget.prefs,
++      'photos',
++      'transition',
++      'Crossfade',
++    );
++    final duration =
++        transition == 'None' || MediaQuery.disableAnimationsOf(context)
++        ? Duration.zero
++        : const Duration(milliseconds: 440);
++    return Expanded(
++      child: Padding(
++        padding: EdgeInsets.all(_style == 'Framed' ? 6 : 0),
++        child: ClipRRect(
++          borderRadius: BorderRadius.circular(_style == 'Framed' ? 10 : 6),
++          child: AnimatedSwitcher(
++            duration: duration,
++            layoutBuilder: (current, previous) => Stack(
++              fit: StackFit.expand,
++              children: [...previous, if (current != null) current],
++            ),
++            transitionBuilder: (child, animation) => switch (transition) {
++              'Slide' => SlideTransition(
++                position: animation.drive(
++                  Tween(begin: const Offset(.12, 0), end: Offset.zero),
++                ),
++                child: FadeTransition(opacity: animation, child: child),
++              ),
++              'Zoom' => ScaleTransition(
++                scale: animation.drive(Tween(begin: .92, end: 1.0)),
++                child: FadeTransition(opacity: animation, child: child),
++              ),
++              _ => FadeTransition(opacity: animation, child: child),
++            },
++            child: Image.file(
++              File(path),
++              key: ValueKey(path),
++              width: double.infinity,
++              fit: _style == 'Fit' || _style == 'Framed'
++                  ? BoxFit.contain
++                  : BoxFit.cover,
++              cacheWidth: 1000,
++              errorBuilder: (_, _, _) => const Center(
++                child: Text('Photo unavailable. Hold OK to replace it.'),
++              ),
++            ),
++          ),
++        ),
++      ),
++    );
++  }
 +
 +  @override
 +  Widget build(BuildContext context) {
@@ -3429,9 +4114,24 @@ index 0000000..242d8ce
 +      'Rounded',
 +    )) {
 +      'Square' => 2.0,
-+      'Pill' => 35.0,
++      'Pill' => 60.0,
++      'Outline radius' =>
++        double.tryParse(
++              _option(
++                widget.prefs,
++                widget.id,
++                'radius',
++                '8 dp',
++              ).split(' ').first,
++            ) ??
++            8.0,
 +      _ => 14.0,
 +    };
++    final border = _option(widget.prefs, widget.id, 'border', 'Subtle');
++    final motion = MediaQuery.disableAnimationsOf(context)
++        ? 'Off'
++        : _option(widget.prefs, widget.id, 'motion', 'Off');
++    final showTitle = _option(widget.prefs, widget.id, 'title', 'On') == 'On';
 +    final Widget content = switch (widget.id) {
 +      'clock' => _ClockFace(
 +        now: now,
@@ -3443,6 +4143,16 @@ index 0000000..242d8ce
 +        switch (_style) {
 +          'Day tile' => DateFormat('EEE · d').format(now),
 +          'ISO' => DateFormat('yyyy-MM-dd').format(now),
++          'Week number' =>
++            'Week ' +
++                ((DateTime.utc(
++                              now.year,
++                              now.month,
++                              now.day,
++                            ).difference(DateTime.utc(now.year)).inDays ~/
++                            7) +
++                        1)
++                    .toString(),
 +          _ => DateFormat.yMMMMEEEEd().format(now),
 +        },
 +        maxLines: 2,
@@ -3463,33 +4173,8 @@ index 0000000..242d8ce
 +                style: _style,
 +                accent: accent,
 +              ),
-+      'music' => Row(
-+        mainAxisSize: MainAxisSize.min,
-+        children: [
-+          if (_style != 'Play only')
-+            _mediaButton('Previous track', Icons.skip_previous, 'previous'),
-+          if (_style != 'Track skip')
-+            _mediaButton('Play or pause', Icons.play_arrow, 'playPause'),
-+          if (_style != 'Play only')
-+            _mediaButton('Next track', Icons.skip_next, 'next'),
-+        ],
-+      ),
-+      'photos' =>
-+        widget.photos.isEmpty
-+            ? const Text('Add photos in Add Widget')
-+            : Expanded(
-+                child: ClipRRect(
-+                  borderRadius: BorderRadius.circular(7),
-+                  child: Image.file(
-+                    File(widget.photos[_photo % widget.photos.length]),
-+                    width: double.infinity,
-+                    fit: _style == 'Fit' ? BoxFit.contain : BoxFit.cover,
-+                    cacheWidth: 640,
-+                    errorBuilder: (_, _, _) =>
-+                        const Center(child: Text('Photo unavailable')),
-+                  ),
-+                ),
-+              ),
++      'music' => _musicContent(accent),
++      'photos' => _photoContent(),
 +      _ =>
 +        _samples.isEmpty
 +            ? const Text('Waiting for RAM data…')
@@ -3502,6 +4187,22 @@ index 0000000..242d8ce
 +                    LinearProgressIndicator(
 +                      value: _samples.last,
 +                      color: accent,
++                    ),
++                  if (_style == 'Line')
++                    SizedBox(
++                      height: 28,
++                      width: double.infinity,
++                      child: CustomPaint(
++                        painter: _HistoryLine(List.of(_samples), accent),
++                      ),
++                    ),
++                  if (_style == 'Dial')
++                    SizedBox.square(
++                      dimension: 39,
++                      child: CircularProgressIndicator(
++                        value: _samples.last,
++                        color: accent,
++                      ),
 +                    ),
 +                  if (_style == 'Bars')
 +                    SizedBox(
@@ -3541,46 +4242,68 @@ index 0000000..242d8ce
 +        if (mounted) setState(() => _focused = focused);
 +      },
 +      child: GestureDetector(
-+        onTap: _openEditor,
 +        onLongPress: _openEditor,
-+        child: DecoratedBox(
-+          decoration: BoxDecoration(
-+            color: background.withValues(
-+              alpha: widget.opacity.clamp(0, 100) / 100,
-+            ),
-+            borderRadius: BorderRadius.circular(radius),
-+            border: Border.all(
-+              color: _focused ? accent : Colors.white24,
-+              width: _focused ? 2 : 1,
-+            ),
-+          ),
-+          child: Padding(
-+            padding: const EdgeInsets.all(12),
-+            child: DefaultTextStyle(
-+              style: const TextStyle(
-+                color: Colors.white,
-+                fontSize: 16,
-+                shadows: [Shadow(color: Colors.black, blurRadius: 5)],
++        child: AnimatedScale(
++          scale: motion == 'Focus lift' && _focused ? 1.02 : 1,
++          duration: motion == 'Off'
++              ? Duration.zero
++              : const Duration(milliseconds: 180),
++          child: AnimatedContainer(
++            duration: motion == 'Off'
++                ? Duration.zero
++                : const Duration(milliseconds: 180),
++            decoration: BoxDecoration(
++              color: background.withValues(
++                alpha: widget.opacity.clamp(0, 100) / 100,
 +              ),
-+              child: Column(
-+                crossAxisAlignment: CrossAxisAlignment.start,
-+                children: [
-+                  Row(
-+                    children: [
-+                      Icon(title.$2, size: 17, color: accent),
-+                      const SizedBox(width: 7),
-+                      Expanded(
-+                        child: Text(
-+                          title.$1,
-+                          maxLines: 1,
-+                          overflow: TextOverflow.ellipsis,
-+                        ),
++              borderRadius: BorderRadius.circular(radius),
++              border: _focused || border != 'Off'
++                  ? Border.all(
++                      color:
++                          _focused || border == 'Accent' || border == 'Strong'
++                          ? accent
++                          : Colors.white24,
++                      width: _focused || border == 'Strong' ? 2 : 1,
++                    )
++                  : null,
++              boxShadow: motion == 'Soft glow' && _focused
++                  ? [
++                      BoxShadow(
++                        color: accent.withValues(alpha: .4),
++                        blurRadius: 16,
 +                      ),
-+                    ],
-+                  ),
-+                  const SizedBox(height: 7),
-+                  content,
-+                ],
++                    ]
++                  : null,
++            ),
++            child: Padding(
++              padding: const EdgeInsets.all(12),
++              child: DefaultTextStyle(
++                style: const TextStyle(
++                  color: Colors.white,
++                  fontSize: 16,
++                  shadows: [Shadow(color: Colors.black, blurRadius: 5)],
++                ),
++                child: Column(
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: [
++                    if (showTitle)
++                      Row(
++                        children: [
++                          Icon(title.$2, size: 17, color: accent),
++                          const SizedBox(width: 7),
++                          Expanded(
++                            child: Text(
++                              title.$1,
++                              maxLines: 1,
++                              overflow: TextOverflow.ellipsis,
++                            ),
++                          ),
++                        ],
++                      ),
++                    if (showTitle) const SizedBox(height: 7),
++                    content,
++                  ],
++                ),
 +              ),
 +            ),
 +          ),
@@ -3589,3 +4312,15 @@ index 0000000..242d8ce
 +    );
 +  }
 +}
+diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMediaListener.java b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMediaListener.java
+new file mode 100644
+index 0000000..bd8937c
+--- /dev/null
++++ b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetMediaListener.java
+@@ -0,0 +1,6 @@
++package com.omeda.arc;
++
++import android.service.notification.NotificationListenerService;
++
++/** Enables opt-in access to active media sessions. */
++public final class WidgetMediaListener extends NotificationListenerService {}
