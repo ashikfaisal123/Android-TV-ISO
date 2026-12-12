@@ -2729,14 +2729,15 @@ index e1a38e2..d1a8cb7 100644
                    leading: const Icon(Icons.settings_outlined),
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..5b0af5a
+index 0000000..0333bfe
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,2213 @@
+@@ -0,0 +1,2633 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
 +import 'dart:math' as math;
++import 'dart:ui' show FontFeature;
 +
 +import 'package:flutter/material.dart';
 +import 'package:flutter/services.dart';
@@ -2856,8 +2857,21 @@ index 0000000..5b0af5a
 +  'Plum': (Color(0xff361d36), Color(0xffffb2e3)),
 +};
 +const _styles = {
-+  'clock': ['Digital', 'Analog', 'Split', 'Terminal', 'Date and time', 'Orbit'],
-+  'weather': ['Conditions', 'Five days', 'Details', 'Minimal'],
++  'clock': [
++    'Digital',
++    'Analog',
++    'Split',
++    'Terminal',
++    'Date and time',
++    'Orbit',
++    'Obsidian Analog',
++    'Noir Analog',
++    'Halo Analog',
++    'Midnight Digital',
++    'Glass Digital',
++    'Mono Digital',
++  ],
++  'weather': ['Conditions', 'Hourly', 'Five days', 'Details', 'Minimal'],
 +  'system': ['Bars', 'Meter', 'Percentage', 'Line', 'Dial'],
 +  'music': ['Now playing', 'Transport', 'Play only', 'Track skip'],
 +  'photos': ['Fill', 'Fit', 'Still', 'Framed'],
@@ -3033,6 +3047,11 @@ index 0000000..5b0af5a
 +                ),
 +              ],
 +              if (id == 'music')
++                choice('Catalog', 'catalog', const [
++                  'Song previews',
++                  'Independent releases',
++                ]),
++              if (id == 'music')
 +                OutlinedButton(
 +                  onPressed: () async {
 +                    final confirmed = await showDialog<bool>(
@@ -3062,6 +3081,7 @@ index 0000000..5b0af5a
 +                  child: const Text('Manage media access'),
 +                ),
 +              if (id == 'weather') ...[
++                choice('Weather animation', 'animation', const ['On', 'Off']),
 +                choice('Units', 'units', const ['Celsius', 'Fahrenheit']),
 +                _WidgetChoice(
 +                  label: 'Location',
@@ -3303,35 +3323,67 @@ index 0000000..5b0af5a
 +          ),
 +        ],
 +      );
-+    if (style == 'Orbit')
-+      return Row(
-+        mainAxisSize: MainAxisSize.min,
-+        children: [
-+          SizedBox.square(
-+            dimension: 54,
-+            child: CircularProgressIndicator(
-+              value: now.minute / 60,
-+              backgroundColor: Colors.white24,
-+              color: accent,
-+              strokeWidth: 4,
++    if (style == 'Analog' || style.endsWith(' Analog')) {
++      return SizedBox.square(
++        dimension: 94,
++        child: CustomPaint(painter: _ClockPainter(now, accent, style)),
++      );
++    }
++    if (style == 'Orbit') {
++      return SizedBox(
++        width: 105,
++        height: 54,
++        child: Stack(
++          alignment: Alignment.center,
++          children: [
++            Positioned.fill(
++              child: CustomPaint(painter: _DigitalOutline(accent, .55)),
++            ),
++            Text(
++              time,
++              maxLines: 1,
++              style: TextStyle(color: accent, fontSize: 23),
++            ),
++          ],
++        ),
++      );
++    }
++    if (style.endsWith(' Digital')) {
++      final color = style == 'Midnight Digital'
++          ? const Color(0xffd3dff1)
++          : style == 'Glass Digital'
++          ? const Color(0xffbeeef4)
++          : const Color(0xffededed);
++      return DecoratedBox(
++        decoration: BoxDecoration(
++          color: Colors.black.withValues(
++            alpha: style == 'Glass Digital' ? .17 : .28,
++          ),
++          border: style == 'Glass Digital'
++              ? Border.all(color: color.withValues(alpha: .45))
++              : null,
++          borderRadius: BorderRadius.circular(
++            style == 'Glass Digital' ? 15 : 5,
++          ),
++        ),
++        child: Padding(
++          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
++          child: Text(
++            time,
++            style: TextStyle(
++              color: color,
++              fontSize: 34,
++              fontWeight: style == 'Midnight Digital'
++                  ? FontWeight.w300
++                  : FontWeight.w600,
++              fontFamily: style == 'Mono Digital' ? 'monospace' : null,
++              letterSpacing: style == 'Midnight Digital' ? 3.5 : 1.2,
++              fontFeatures: const [FontFeature.tabularFigures()],
 +            ),
 +          ),
-+          const SizedBox(width: 12),
-+          Text(time, style: TextStyle(color: accent, fontSize: 22)),
-+        ],
++        ),
 +      );
-+    if (style == 'Analog')
-+      return Row(
-+        mainAxisSize: MainAxisSize.min,
-+        children: [
-+          SizedBox.square(
-+            dimension: 66,
-+            child: CustomPaint(painter: _ClockPainter(now, accent)),
-+          ),
-+          const SizedBox(width: 10),
-+          Text(time),
-+        ],
-+      );
++    }
 +    return FittedBox(
 +      fit: BoxFit.scaleDown,
 +      child: style == 'Split'
@@ -3369,54 +3421,306 @@ index 0000000..5b0af5a
 +  }
 +}
 +
++class _DigitalOutline extends CustomPainter {
++  final Color color;
++  final double alpha;
++  _DigitalOutline(this.color, this.alpha);
++  @override
++  void paint(Canvas canvas, Size size) => canvas.drawRRect(
++    RRect.fromRectAndRadius(
++      Offset.zero & size,
++      Radius.circular(size.height / 2),
++    ),
++    Paint()
++      ..color = color.withValues(alpha: alpha)
++      ..style = PaintingStyle.stroke
++      ..strokeWidth = 2,
++  );
++  @override
++  bool shouldRepaint(_DigitalOutline oldDelegate) =>
++      oldDelegate.color != color || oldDelegate.alpha != alpha;
++}
++
 +class _ClockPainter extends CustomPainter {
 +  final DateTime time;
-+  final Color color;
-+  _ClockPainter(this.time, this.color);
++  final Color accent;
++  final String face;
++  _ClockPainter(this.time, this.accent, this.face);
 +  @override
 +  void paint(Canvas canvas, Size size) {
 +    final center = size.center(Offset.zero);
 +    final radius = size.shortestSide / 2;
-+    final paint = Paint()
-+      ..color = color
-+      ..strokeCap = StrokeCap.round;
-+    Offset point(double fraction, double length) {
-+      final angle = fraction * 2 * math.pi - math.pi / 2;
-+      return center +
-+          Offset(math.cos(angle), math.sin(angle)) * radius * length;
++    final ink = Paint()..strokeCap = StrokeCap.round;
++    final noir = face == 'Noir Analog';
++    final obsidian = face == 'Obsidian Analog';
++    final halo = face == 'Halo Analog';
++    final color = noir
++        ? const Color(0xffe6e8ea)
++        : obsidian
++        ? const Color(0xffe9c18a)
++        : accent;
++    Offset point(double turn, double scale) {
++      final angle = 2 * math.pi * turn - math.pi / 2;
++      return center + Offset(math.cos(angle), math.sin(angle)) * radius * scale;
 +    }
 +
-+    for (var i = 0; i < 12; i++) {
-+      canvas.drawLine(
-+        point(i / 12, .82),
-+        point(i / 12, .95),
-+        paint..strokeWidth = 2,
++    if (obsidian || noir)
++      canvas.drawCircle(
++        center,
++        radius * .96,
++        ink..color = Colors.black.withValues(alpha: .31),
 +      );
++    if (halo) {
++      canvas.drawCircle(
++        center,
++        radius * .88,
++        ink
++          ..color = color.withValues(alpha: .28)
++          ..style = PaintingStyle.stroke
++          ..strokeWidth = 1.7,
++      );
++      canvas.drawArc(
++        Rect.fromCircle(center: center, radius: radius * .88),
++        -math.pi / 2,
++        time.minute / 60 * 2 * math.pi,
++        false,
++        ink
++          ..color = color
++          ..strokeWidth = 2.4,
++      );
++      ink.style = PaintingStyle.fill;
++    }
++    for (var i = 0; i < 12; i++) {
++      if (noir && i % 3 != 0) continue;
++      if (halo) {
++        canvas.drawCircle(
++          point(i / 12, .74),
++          i % 3 == 0 ? 1.6 : 1.0,
++          ink..color = color,
++        );
++      } else {
++        canvas.drawLine(
++          point(i / 12, obsidian && i % 3 == 0 ? .72 : .82),
++          point(i / 12, .93),
++          ink
++            ..color = color.withValues(alpha: obsidian && i % 3 != 0 ? .55 : 1)
++            ..strokeWidth = i % 3 == 0 ? 2.2 : 1.45,
++        );
++      }
 +    }
 +    canvas.drawLine(
 +      center,
-+      point((time.hour + time.minute / 60) / 12, .49),
-+      paint..strokeWidth = 4,
++      point((time.hour + time.minute / 60) / 12, .50),
++      ink
++        ..color = color
++        ..strokeWidth = noir ? 4.5 : 3.8,
 +    );
 +    canvas.drawLine(
 +      center,
-+      point(time.minute / 60, .72),
-+      paint..strokeWidth = 2.5,
++      point(time.minute / 60, .70),
++      ink..strokeWidth = noir ? 2 : 2.4,
 +    );
-+    canvas.drawCircle(center, 3, paint);
++    canvas.drawCircle(center, 2.7, ink);
 +  }
 +
 +  @override
 +  bool shouldRepaint(_ClockPainter oldDelegate) =>
 +      oldDelegate.time.hour != time.hour ||
 +      oldDelegate.time.minute != time.minute ||
-+      oldDelegate.color != color;
++      oldDelegate.face != face ||
++      oldDelegate.accent != accent;
++}
++
++enum _Sky { sun, moon, partly, cloud, fog, rain, snow, storm }
++
++_Sky _sky(Object? code, Object? daylight) => switch (code) {
++  0 => daylight == 0 ? _Sky.moon : _Sky.sun,
++  1 || 2 => _Sky.partly,
++  45 || 48 => _Sky.fog,
++  51 ||
++  53 ||
++  55 ||
++  56 ||
++  57 ||
++  61 ||
++  63 ||
++  65 ||
++  66 ||
++  67 ||
++  80 ||
++  81 ||
++  82 => _Sky.rain,
++  71 || 73 || 75 || 77 || 85 || 86 => _Sky.snow,
++  95 || 96 || 99 => _Sky.storm,
++  _ => _Sky.cloud,
++};
++String _skyName(_Sky sky) => switch (sky) {
++  _Sky.sun || _Sky.moon => 'Clear',
++  _Sky.partly => 'Partly cloudy',
++  _Sky.cloud => 'Cloudy',
++  _Sky.fog => 'Fog',
++  _Sky.rain => 'Rain',
++  _Sky.snow => 'Snow',
++  _Sky.storm => 'Thunderstorms',
++};
++
++class _WeatherGlyph extends StatefulWidget {
++  final _Sky sky;
++  final bool animate;
++  final double size;
++  const _WeatherGlyph(this.sky, {this.animate = false, this.size = 22});
++  @override
++  State<_WeatherGlyph> createState() => _WeatherGlyphState();
++}
++
++class _WeatherGlyphState extends State<_WeatherGlyph>
++    with SingleTickerProviderStateMixin {
++  late final AnimationController _cycle = AnimationController(
++    vsync: this,
++    duration: const Duration(seconds: 3),
++  );
++  @override
++  void didChangeDependencies() {
++    super.didChangeDependencies();
++    _sync();
++  }
++
++  @override
++  void didUpdateWidget(covariant _WeatherGlyph oldWidget) {
++    super.didUpdateWidget(oldWidget);
++    _sync();
++  }
++
++  void _sync() {
++    final active = widget.animate && !MediaQuery.disableAnimationsOf(context);
++    if (active && !_cycle.isAnimating) _cycle.repeat();
++    if (!active && _cycle.isAnimating) _cycle.stop();
++  }
++
++  @override
++  void dispose() {
++    _cycle.dispose();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) => Semantics(
++    label: _skyName(widget.sky),
++    child: SizedBox.square(
++      dimension: widget.size,
++      child: CustomPaint(painter: _SkyPainter(widget.sky, _cycle)),
++    ),
++  );
++}
++
++class _SkyPainter extends CustomPainter {
++  final _Sky sky;
++  final Animation<double> cycle;
++  _SkyPainter(this.sky, this.cycle) : super(repaint: cycle);
++  @override
++  void paint(Canvas canvas, Size size) {
++    canvas.save();
++    canvas.scale(size.width / 40, size.height / 40);
++    final t = cycle.value;
++    final ink = Paint()..strokeCap = StrokeCap.round;
++    void sun(Offset center, double r) {
++      ink.color = const Color(0xffffca78);
++      canvas.drawCircle(center, r, ink);
++      ink.strokeWidth = 1.7;
++      for (var i = 0; i < 8; i++) {
++        final a = (i / 8 + t) * 2 * math.pi;
++        final d = Offset(math.cos(a), math.sin(a));
++        canvas.drawLine(center + d * (r + 2), center + d * (r + 5), ink);
++      }
++    }
++
++    void cloud(double shift) {
++      final color = sky == _Sky.storm
++          ? const Color(0xffa2a8dc)
++          : const Color(0xffc4dbef);
++      ink.color = color;
++      canvas.drawCircle(Offset(12 + shift, 17), 5.3, ink);
++      canvas.drawCircle(Offset(19 + shift, 13), 7, ink);
++      canvas.drawCircle(Offset(28 + shift, 17), 5.7, ink);
++      canvas.drawRRect(
++        RRect.fromRectAndRadius(
++          Rect.fromLTWH(7 + shift, 17, 27, 7),
++          const Radius.circular(4),
++        ),
++        ink,
++      );
++    }
++
++    if (sky == _Sky.sun) {
++      sun(const Offset(20, 20), 8);
++    } else if (sky == _Sky.moon) {
++      ink.color = const Color(0xffb5c5fc);
++      final base = Path()..addOval(const Rect.fromLTWH(10, 9, 21, 23));
++      final cut = Path()..addOval(const Rect.fromLTWH(17, 6, 16, 20));
++      canvas.drawPath(Path.combine(PathOperation.difference, base, cut), ink);
++    } else {
++      if (sky == _Sky.partly) sun(const Offset(28, 10), 5);
++      cloud(math.sin(t * 2 * math.pi) * 1.6);
++      for (var i = 0; i < 4; i++) {
++        final phase = (t * (sky == _Sky.snow ? 1 : 2) + i * .27) % 1;
++        final x = 10.0 + i * 6;
++        final y = 26 + phase * 12;
++        if (sky == _Sky.rain || sky == _Sky.storm) {
++          ink
++            ..color = const Color(0xff71beff)
++            ..strokeWidth = 1.7;
++          canvas.drawLine(Offset(x, y), Offset(x - 2.3, y + 3), ink);
++        }
++        if (sky == _Sky.snow) {
++          ink.color = const Color(0xffe1f7ff);
++          canvas.drawCircle(
++            Offset(x + math.sin(phase * 2 * math.pi) * 2, y),
++            1.5,
++            ink,
++          );
++        }
++      }
++      if (sky == _Sky.fog) {
++        ink
++          ..color = const Color(0xffa8c1d2)
++          ..strokeWidth = 1.5;
++        for (var i = 0; i < 3; i++) {
++          final x = 8 + math.sin((t + i * .13) * 2 * math.pi) * 3;
++          canvas.drawLine(
++            Offset(x, 27.0 + i * 4),
++            Offset(x + 19, 27.0 + i * 4),
++            ink,
++          );
++        }
++      }
++      if (sky == _Sky.storm) {
++        ink.color = const Color(
++          0xffffd27a,
++        ).withValues(alpha: .6 + .4 * math.cos(t * math.pi * 2).abs());
++        canvas.drawPath(
++          Path()
++            ..moveTo(22, 22)
++            ..lineTo(17, 31)
++            ..lineTo(22, 31)
++            ..lineTo(19, 39)
++            ..lineTo(27, 28)
++            ..lineTo(22, 28)
++            ..close(),
++          ink,
++        );
++      }
++    }
++    canvas.restore();
++  }
++
++  @override
++  bool shouldRepaint(_SkyPainter oldDelegate) => oldDelegate.sky != sky;
 +}
 +
 +class _ForecastCard extends StatelessWidget {
 +  final Map<String, dynamic> data;
 +  final String place, units, style;
-+  final bool cached;
++  final bool cached, animate;
 +  final Color accent;
 +  const _ForecastCard({
 +    required this.data,
@@ -3424,74 +3728,169 @@ index 0000000..5b0af5a
 +    required this.units,
 +    required this.style,
 +    required this.cached,
++    required this.animate,
 +    required this.accent,
 +  });
 +  @override
 +  Widget build(BuildContext context) {
 +    final current = data['current'] as Map;
 +    final daily = data['daily'] as Map;
-+    final unit = units == 'Fahrenheit' ? 'F' : 'C';
++    final hourly = data['hourly'] as Map? ?? const {};
++    final sky = _sky(current['weather_code'], current['is_day']);
++    final summary = _skyName(sky);
 +    String temp(Object? value) => value is num ? '${value.round()}°' : '–';
-+    final conditions = switch (current['weather_code']) {
-+      0 => 'Clear',
-+      1 || 2 || 3 => 'Cloudy',
-+      45 || 48 => 'Fog',
-+      51 || 53 || 55 || 56 || 57 => 'Drizzle',
-+      71 || 73 || 75 || 77 || 85 || 86 => 'Snow',
-+      95 || 96 || 99 => 'Thunderstorms',
-+      null => 'Conditions unavailable',
-+      _ => 'Rain',
-+    };
++    final hours = hourly['time'] as List? ?? [];
++    final temperatures = hourly['temperature_2m'] as List? ?? [];
++    final hourCodes = hourly['weather_code'] as List? ?? [];
++    final daylight = hourly['is_day'] as List? ?? [];
++    final currentTime = current['time'] as String? ?? '';
++    final hourStart = currentTime.length >= 13
++        ? currentTime.substring(0, 13)
++        : '';
++    final from = hours.indexWhere(
++      (value) => value is String && value.compareTo(hourStart) >= 0,
++    );
 +    final dates = daily['time'] as List? ?? [];
 +    final highs = daily['temperature_2m_max'] as List? ?? [];
 +    final lows = daily['temperature_2m_min'] as List? ?? [];
-+    final days = math.min(dates.length, math.min(highs.length, lows.length));
++    final dayCodes = daily['weather_code'] as List? ?? [];
++    final unit = units == 'Fahrenheit' ? 'F' : 'C';
++    final hourlyMode = style == 'Hourly';
++    final dailyMode = style == 'Five days';
++    Widget item(String label, String value, _Sky sky) => Expanded(
++      child: Column(
++        mainAxisSize: MainAxisSize.min,
++        children: [
++          Text(
++            label,
++            style: const TextStyle(fontSize: 10),
++            maxLines: 1,
++            overflow: TextOverflow.ellipsis,
++          ),
++          _WeatherGlyph(sky, size: 19),
++          Text(
++            value,
++            style: const TextStyle(fontSize: 10),
++            maxLines: 1,
++            overflow: TextOverflow.ellipsis,
++          ),
++        ],
++      ),
++    );
 +    return Column(
++      mainAxisSize: MainAxisSize.min,
 +      crossAxisAlignment: CrossAxisAlignment.start,
 +      children: [
-+        Text(
-+          "$place · ${temp(current['temperature_2m'])}$unit",
-+          maxLines: 1,
-+          overflow: TextOverflow.ellipsis,
-+          style: TextStyle(
-+            color: accent,
-+            fontSize: 20,
-+            fontWeight: FontWeight.bold,
-+          ),
++        Row(
++          children: [
++            _WeatherGlyph(
++              sky,
++              animate: animate,
++              size: hourlyMode || dailyMode ? 26 : 38,
++            ),
++            const SizedBox(width: 6),
++            Expanded(
++              child: Column(
++                mainAxisSize: MainAxisSize.min,
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Text(
++                    "$place · ${temp(current['temperature_2m'])}$unit",
++                    maxLines: 1,
++                    overflow: TextOverflow.ellipsis,
++                    style: TextStyle(
++                      color: accent,
++                      fontSize: 18,
++                      fontWeight: FontWeight.bold,
++                    ),
++                  ),
++                  if (!hourlyMode && !dailyMode)
++                    Text(
++                      style == 'Details'
++                          ? "$summary · ${current['relative_humidity_2m'] ?? '–'}% humidity · Wind ${current['wind_speed_10m'] ?? '–'} km/h"
++                          : style == 'Minimal'
++                          ? summary
++                          : "$summary · Feels ${temp(current['apparent_temperature'])}$unit",
++                      maxLines: 2,
++                      overflow: TextOverflow.ellipsis,
++                    ),
++                ],
++              ),
++            ),
++          ],
 +        ),
-+        if (style == 'Minimal')
-+          const SizedBox.shrink()
-+        else if (style == 'Five days' && days > 0)
++        if (hourlyMode)
++          if (from < 0)
++            const Text('Hourly data unavailable')
++          else
++            Row(
++              children: [
++                for (
++                  var i = from;
++                  i <
++                      math.min(
++                        from + 6,
++                        math.min(hours.length, temperatures.length),
++                      );
++                  i++
++                )
++                  item(
++                    DateFormat.Hm().format(DateTime.parse(hours[i] as String)),
++                    temp(temperatures[i]),
++                    _sky(
++                      i < hourCodes.length ? hourCodes[i] : null,
++                      i < daylight.length ? daylight[i] : null,
++                    ),
++                  ),
++              ],
++            )
++        else if (dailyMode)
 +          Row(
 +            children: [
-+              for (var i = 0; i < days; i++)
-+                Expanded(
-+                  child: Text(
-+                    "${DateFormat.E().format(DateTime.parse(dates[i] as String))}\n${temp(highs[i])}/${temp(lows[i])}",
-+                    textAlign: TextAlign.center,
-+                    maxLines: 2,
-+                    style: const TextStyle(fontSize: 11),
-+                  ),
++              for (
++                var i = 0;
++                i < math.min(dates.length, math.min(highs.length, lows.length));
++                i++
++              )
++                item(
++                  DateFormat.E().format(DateTime.parse(dates[i] as String)),
++                  '${temp(highs[i])}/${temp(lows[i])}',
++                  _sky(i < dayCodes.length ? dayCodes[i] : null, 1),
 +                ),
 +            ],
-+          )
-+        else
-+          Text(
-+            style == 'Details'
-+                ? "$conditions · ${current['relative_humidity_2m'] ?? '–'}% humidity\nWind ${current['wind_speed_10m'] ?? '–'} km/h"
-+                : "$conditions · Feels ${temp(current['apparent_temperature'])}$unit",
-+            maxLines: 2,
-+            overflow: TextOverflow.ellipsis,
 +          ),
 +        Text(
 +          cached ? 'Open-Meteo · Saved forecast' : 'Open-Meteo',
-+          maxLines: 1,
-+          overflow: TextOverflow.ellipsis,
-+          style: const TextStyle(fontSize: 11),
++          style: const TextStyle(fontSize: 9),
 +        ),
 +      ],
 +    );
 +  }
++}
++
++Future<List<Map<String, String>>> _deezerTracks(String input) async {
++  final data = await _archiveJson(
++    Uri.https('api.deezer.com', '/search', {'q': input, 'limit': '28'}),
++  );
++  if (data['error'] != null)
++    throw const HttpException('Deezer catalog unavailable');
++  final ids = <String>{};
++  return [
++    for (final track in (data['data'] as List).whereType<Map>())
++      if (track['preview'] case final String url)
++        if (Uri.tryParse(url) case final Uri uri)
++          if (uri.scheme == 'https' &&
++              (uri.host == 'dzcdn.net' || uri.host.endsWith('.dzcdn.net')) &&
++              ids.add(
++                '${track['title']}|${(track['artist'] as Map?)?['name']}',
++              ))
++            {
++              'url': url,
++              'title': track['title'].toString(),
++              'artist': (track['artist'] as Map?)?['name']?.toString() ?? '',
++              'source': 'Deezer preview',
++            },
++  ];
 +}
 +
 +Future<void> _addWidgetPhotos(
@@ -3619,7 +4018,7 @@ index 0000000..5b0af5a
 +Future<Map<String, dynamic>> _archiveJson(Uri uri) async {
 +  final response = await http.get(uri).timeout(const Duration(seconds: 12));
 +  if (response.statusCode != 200)
-+    throw HttpException('Archive HTTP ${response.statusCode}');
++    throw HttpException('Music catalog HTTP ${response.statusCode}');
 +  return jsonDecode(response.body) as Map<String, dynamic>;
 +}
 +
@@ -4143,8 +4542,9 @@ index 0000000..5b0af5a
 +            'latitude': '${place['latitude']}',
 +            'longitude': '${place['longitude']}',
 +            'current':
-+                'temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,wind_speed_10m',
-+            'daily': 'temperature_2m_max,temperature_2m_min',
++                'temperature_2m,apparent_temperature,weather_code,relative_humidity_2m,wind_speed_10m,is_day',
++            'hourly': 'temperature_2m,weather_code,is_day',
++            'daily': 'temperature_2m_max,temperature_2m_min,weather_code',
 +            'forecast_days': '5',
 +            'timezone': 'auto',
 +            'temperature_unit': _units == 'Fahrenheit'
@@ -4353,11 +4753,19 @@ index 0000000..5b0af5a
 +      _tracks = [];
 +    });
 +    try {
-+      final results = await _archiveTracks(query);
++      final previews =
++          _option(widget.prefs, widget.id, 'catalog', 'Song previews') ==
++          'Song previews';
++      final results = previews
++          ? await _deezerTracks(query)
++          : await _archiveTracks(query);
 +      if (!mounted || current != _searchRequest) return;
 +      setState(() {
 +        _tracks = results;
-+        if (results.isEmpty) _searchMessage = 'No playable tracks found.';
++        if (results.isEmpty)
++          _searchMessage = previews
++              ? 'No song previews found.'
++              : 'No independent releases found.';
 +      });
 +    } catch (_) {
 +      if (mounted && current == _searchRequest)
@@ -4394,9 +4802,18 @@ index 0000000..5b0af5a
 +              focusNode: _searchFocus,
 +              onSubmitted: (_) => _searchSongs(),
 +              textInputAction: TextInputAction.search,
-+              decoration: const InputDecoration(
++              decoration: InputDecoration(
 +                isDense: true,
-+                labelText: 'Search Archive music',
++                labelText:
++                    _option(
++                          widget.prefs,
++                          widget.id,
++                          'catalog',
++                          'Song previews',
++                        ) ==
++                        'Song previews'
++                    ? 'Deezer · song previews'
++                    : 'Search Archive music',
 +              ),
 +            ),
 +          ),
@@ -4615,7 +5032,7 @@ index 0000000..5b0af5a
 +                (_music['loading'] == true
 +                    ? 'Buffering…'
 +                    : active
-+                    ? [title, artist]
++                    ? [title, artist, _music['source'] as String?]
 +                          .whereType<String>()
 +                          .where((value) => value.isNotEmpty)
 +                          .join(' · ')
@@ -4623,7 +5040,7 @@ index 0000000..5b0af5a
 +                    ? 'Open a player to start playback'
 +                    : playing
 +                    ? 'Playing · Hold OK to link'
-+                    : 'Search Archive music or open a player'),
++                    : 'Search music or open a player'),
 +            maxLines: 1,
 +            overflow: TextOverflow.ellipsis,
 +            style: TextStyle(color: accent),
@@ -4806,6 +5223,9 @@ index 0000000..5b0af5a
 +                place: _place,
 +                units: _units,
 +                cached: _cached,
++                animate:
++                    _option(widget.prefs, widget.id, 'animation', 'On') !=
++                    'Off',
 +                style: _style,
 +                accent: accent,
 +              ),
@@ -4960,10 +5380,10 @@ index 0000000..bd8937c
 +public final class WidgetMediaListener extends NotificationListenerService {}
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java
 new file mode 100644
-index 0000000..0147a47
+index 0000000..3366d4a
 --- /dev/null
 +++ b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,171 @@
 +
 +package com.omeda.arc;
 +
@@ -5028,8 +5448,12 @@ index 0000000..0147a47
 +        var items = new ArrayList<MediaItem>();
 +        for (var track : tracks) {
 +            var uri = Uri.parse(track.get("url"));
-+            if (!"https".equals(uri.getScheme()) || !"archive.org".equals(uri.getHost())
-+                    || uri.getPath() == null || !uri.getPath().startsWith("/download/")) {
++            String host = uri.getHost();
++            String path = uri.getPath();
++            boolean archive = "archive.org".equals(host) && path != null && path.startsWith("/download/");
++            boolean preview = host != null && (host.equals("dzcdn.net") || host.endsWith(".dzcdn.net"))
++                    && path != null && path.endsWith(".mp3");
++            if (!"https".equals(uri.getScheme()) || !(archive || preview)) {
 +                throw new IllegalArgumentException("Invalid stream URL");
 +            }
 +            items.add(MediaItem.fromUri(uri));
@@ -5107,6 +5531,7 @@ index 0000000..0147a47
 +        result.put("loading", player.getPlaybackState() == Player.STATE_BUFFERING);
 +        result.put("title", track.get("title"));
 +        result.put("artist", track.get("artist"));
++        result.put("source", track.get("source"));
 +        result.put("previous", player.hasPreviousMediaItem());
 +        result.put("next", player.hasNextMediaItem());
 +        if (error != null) result.put("error", error);
