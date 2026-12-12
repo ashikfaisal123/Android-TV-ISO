@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'tools/dual-boot/**'
+      - 'tv/check-unrooted-system.py'
       - '.github/workflows/dual-boot-layout.yml'
 permissions:
   contents: read
@@ -22,3 +23,5 @@ jobs:
           cc -O2 -o "$RUNNER_TEMP/pc-init" "$RUNNER_TEMP/pc_init.c"
       - name: Check both installed targets and missing payload handling
         run: python3 tools/dual-boot/test-menu.py "$RUNNER_TEMP/pc-init"
+      - name: Verify the unrooted image preflight
+        run: python3 tools/dual-boot/test-preflight.py

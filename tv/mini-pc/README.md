@@ -2,6 +2,8 @@
 
 This directory is the shared handoff between the mini PC work and the **Build Android TV ISO** chat. Bring each future device-verified change here in the same ISO branch, record how it was tested, and pass the commit to the ISO chat. Review a fresh installation and a second boot before releasing an ISO.
 
+[Current dual-boot verification](validation/dual-boot-status.md) tracks the physical Arc 4160 baseline, the unmodified AK47Sports app test, and what the production unrooted payload still needs.
+
 ## Included in the build
 
 - Arc Launcher TV, package `local.minipc.arc`, is the fresh-install Home app. `arc-tv.patch` applies to [Arc Launcher 1.3.0](https://github.com/meddouribadis/arclauncher/tree/1.3.0), commit `fd87562f`. The included x86-64 APK is device-tested version code 4160. Custom banners take priority. For other apps Arc uses the installed Arcticons pack, a monochrome adaptive icon, or a locally generated grayscale tile. New installations are themed on discovery. Its SHA-256 is `8fbc015bc23656f524945d7fa99af2489a2bd5232279ef260008f4904c3a1974`. Build with Flutter 3.41.9, Android SDK 36, JDK 21, and the `github` release flavor. The patched Gradle file reads `ARC_LOCAL_SIGNER` and `ARC_LOCAL_SIGNER_PASSWORD` at build time. Keep the existing signing key in private build storage for compatible updates. This directory contains no signing key.

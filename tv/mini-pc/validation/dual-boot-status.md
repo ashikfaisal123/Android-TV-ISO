@@ -1,0 +1,27 @@
+# Dual-boot verification
+
+## Physical Lenovo baseline
+
+ADB confirmed Arc Launcher TV 4160 as Home, Arcticons installed, and 44 existing custom banner assignments. The screen was 1920 × 1080 at 60 Hz. Both system bars were hidden through the immersive policy. The generic keyboard map binds Esc to Back and Home to Home. Arc's rotation was set to five-minute Shuffle after testing its 10-second mode. Clock and Music were the enabled widgets during this audit.
+
+The physical boot was Android 17 on x86-64, `userdebug/test-keys`, from the `AndroidTV-Fullscreen` installation. SELinux was permissive. `su -c id` returned UID 0. This provides the rooted reference. The physical installation and original recovery entry were left in place.
+
+## Coverage in the shared candidate
+
+| Feature | Build input and verification |
+|---|---|
+| Arc workspace and widgets | Signed Arc 4160 includes configurable built-in widgets, D-pad placement, installed-app widgets, fullscreen photo slideshows, hourly weather, and audio-only streaming. The physical test covered installed-widget add, restart and removal. |
+| Wallpaper | Arc rotates the bundled dark library in order or shuffle. Physical testing observed consecutive 10-second changes and on-screen updates. Candidate CI checks that Arc produces a rotated image during first boot and after reboot. |
+| Icons | Arcticons and the derived starter banners are staged. Arc Icon Match is bundled with its signature-protected apply shortcut. The 44 user-specific banner assignments are local evidence and are outside the public seed profile. |
+| Boot and display | Current candidate inputs include the graphical GRUB menu, 15-second default, original recovery, immersive overlays, key mappings and owner-boot overlay. Physical HDMI 4K, HDR and remote navigation on a clean dual installation are pending. |
+| Media | SmartTube and the vendor decoder profile are pinned. The earlier Intel codec tests cover short 2160p AVC, HEVC 8-bit, VP9 and AV1 decode. Sustained streaming, HEVC Main10 and hardware acceleration are separate acceptance checks. |
+
+## Unrooted compatibility and release criteria
+
+The unchanged AK47Sports 1.7 APK (package `app.aksports.live`, version code 8) opened its TV activity and populated Live Events in a Google TV Android 16 x86-64 emulator. The emulator reported a `user` build, debugging disabled for the OS build, SELinux enforcing, shell UID 2000, and no `su` on the shell path. Stream playback and the app's behavior on the Lenovo's installed Android 17 system are pending. Keep the original APK local.
+
+The current candidate workflow installs a single PC payload. The dual-boot fixture verifies two separate `pc-init` system, data and metadata paths. The published CapivaOS PC base is a debug build and fails the production-image check. A production Android 17 x86-64 payload with the PC kernel, initrd and vendor integration is still needed.
+
+Before identifying an artifact as the final ISO, boot both installed entries with the USB detached and confirm that each uses its own data. Run `tests/check-intel.ps1` with `-ExpectedMode Rooted` or `-ExpectedMode Unrooted` against the corresponding freshly installed boot. Repeat after a second boot. Exercise Arc Home, widgets, wallpaper, icon customization and the original recovery entry. Install the original AK47Sports APK on the installed unrooted mode and record app launch, catalog availability and playback separately. Record additional streaming and integrity-sensitive apps by exact package and version.
+
+Android's [Play Integrity verdicts](https://developer.android.com/google/play/integrity/verdicts) include device and app integrity signals in addition to observed root state. Test each required app on the installed unrooted system.

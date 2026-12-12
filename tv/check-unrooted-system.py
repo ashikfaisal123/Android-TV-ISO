@@ -9,22 +9,45 @@ def problems(root):
     props = system / "build.prop"
     if not props.is_file():
         return ["Missing system/build.prop in mounted system image"]
+    # Different Android releases store the default adbd flags in different
+    # partitions. Conflicting values across the product must fail preflight.
+    property_files = {props}
+    for partition in (root, system, root / "vendor", root / "product",
+                      root / "system_ext", root / "odm", system / "vendor",
+                      system / "product", system / "system_ext", system / "odm"):
+        for name in ("build.prop", "default.prop", "prop.default",
+                     "etc/build.prop", "etc/prop.default"):
+            candidate = partition / name
+            if candidate.is_file() and candidate.resolve().is_relative_to(root.resolve()):
+                property_files.add(candidate)
     values = {}
-    for line in props.read_text().splitlines():
-        key, sep, value = line.strip().partition("=")
-        if sep and not key.startswith("#"):
-            values[key] = value
+    for path in sorted(property_files):
+        for line in path.read_text().splitlines():
+            key, sep, value = line.strip().partition("=")
+            if sep and not key.startswith("#"):
+                values.setdefault(key.strip(), []).append((path.relative_to(root), value.strip()))
     errors = []
     for key, expected in (("ro.build.type", "user"), ("ro.debuggable", "0"),
                           ("ro.secure", "1")):
-        if values.get(key) != expected:
-            errors.append(f"{key}: expected {expected}, found {values.get(key, 'missing')}")
+        settings = values.get(key, [])
+        if not settings:
+            errors.append(f"{key}: expected {expected}, missing")
+        for path, value in settings:
+            if value != expected:
+                errors.append(f"{path}: {key} expected {expected}, found {value}")
+    for key in ("ro.adb.secure", "persist.sys.root_access", "service.adb.root"):
+        forbidden_value = "0" if key == "ro.adb.secure" else None
+        for path, value in values.get(key, []):
+            if (forbidden_value is not None and value == forbidden_value) or (
+                    forbidden_value is None and value not in ("", "0")):
+                errors.append(f"{path}: unexpected {key}={value}")
     # Inspect files in every bundled partition, including optional APK staging.
     forbidden = {"su", "magisk", "magiskinit", "magisk.apk", "kernelsu.apk",
-                 "pcroot.apk", "pc-rootd", "ksud", "apd"}
+                 "pcroot.apk", "pc-rootd", "ksud", "apd", "magiskpolicy",
+                 "zygisk", "resetprop", "supersu.apk", "magiskmanager.apk"}
     for entry in root.rglob("*"):
         if entry.name.lower() in forbidden and (entry.is_symlink() or entry.is_file()):
-            errors.append(f"Root component in image: {entry.relative_to(root)}")
+            errors.append(f"Root component in image: {entry.relative_to(root).as_posix()}")
     return errors
 
 
