@@ -1,179 +1,3 @@
-diff --git a/lib/providers/wallpaper_service.dart b/lib/providers/wallpaper_service.dart
-index 6ff7798..e6a8226 100644
---- a/lib/providers/wallpaper_service.dart
-+++ b/lib/providers/wallpaper_service.dart
-@@ -42,6 +42,7 @@ class WallpaperService extends ChangeNotifier {
-   late File _wallpaperNightVideoFile;
-   bool _initialized = false;
-   Timer? _timer;
-+  StreamSubscription<FileSystemEvent>? _localWallpaperChanges;
-   int _wallpaperRevision = 0;
- 
-   late UnsplashSlideshow _slideshow;
-@@ -181,6 +182,8 @@ class WallpaperService extends ChangeNotifier {
- 
-   @override
-   void dispose() {
-+    _initialized = false;
-+    _localWallpaperChanges?.cancel();
-     _settingsService.removeListener(_onSettingsChanged);
-     _timer?.cancel();
-     _slideshowTimer?.cancel();
-@@ -195,6 +198,14 @@ class WallpaperService extends ChangeNotifier {
-   Future<void> _init() async {
-     final directory = await getApplicationDocumentsDirectory();
-     _wallpaperFile = File("${directory.path}/wallpaper");
-+    if (FileSystemEntity.isWatchSupported) {
-+      _localWallpaperChanges = directory.watch().listen((event) async {
-+        if (event.path != _wallpaperFile.path &&
-+            !(event is FileSystemMoveEvent && event.destination == _wallpaperFile.path)) return;
-+        await FileImage(_wallpaperFile).evict();
-+        if (_initialized) _updateWallpaper(force: true);
-+      }, onError: (Object error) => debugPrint('Wallpaper watch failed: $error'));
-+    }
-     _wallpaperDayFile = File("${directory.path}/wallpaper_day");
-     _wallpaperNightFile = File("${directory.path}/wallpaper_night");
-     _wallpaperVideoFile = File("${directory.path}/wallpaper_video");
-diff --git a/lib/widgets/settings/local_wallpaper_rotation_controls.dart b/lib/widgets/settings/local_wallpaper_rotation_controls.dart
-new file mode 100644
-index 0000000..4564833
---- /dev/null
-+++ b/lib/widgets/settings/local_wallpaper_rotation_controls.dart
-@@ -0,0 +1,134 @@
-+import 'dart:io';
-+
-+import 'package:arclauncher/widgets/settings/focusable_settings_tile.dart';
-+import 'package:flutter/material.dart';
-+import 'package:path_provider/path_provider.dart';
-+import 'package:provider/provider.dart';
-+import 'package:arclauncher/providers/settings_service.dart';
-+
-+class LocalWallpaperRotationControls extends StatefulWidget {
-+  const LocalWallpaperRotationControls({super.key});
-+
-+  @override
-+  State<LocalWallpaperRotationControls> createState() => _LocalWallpaperRotationControlsState();
-+}
-+
-+class _LocalWallpaperRotationControlsState extends State<LocalWallpaperRotationControls> {
-+  static const modes = {'shuffle': 'Shuffle', 'ordered': 'In order', 'off': 'Off'};
-+  static const intervals = {
-+    5: '5 minutes', 15: '15 minutes', 30: '30 minutes', 60: '1 hour',
-+    120: '2 hours', 240: '4 hours', 720: '12 hours', 1440: '1 day',
-+  };
-+
-+  File? _configuration;
-+  String _mode = 'shuffle';
-+  int _minutes = 60;
-+  bool _saving = false;
-+  String? _message;
-+
-+  @override
-+  void initState() {
-+    super.initState();
-+    _load();
-+  }
-+
-+  Future<void> _load() async {
-+    try {
-+      final dir = await getApplicationDocumentsDirectory();
-+      final configuration = File('${dir.path}/rotation.conf');
-+      final fields = await configuration.exists()
-+          ? (await configuration.readAsString()).trim().split(RegExp(r'\s+'))
-+          : const <String>[];
-+      if (!mounted) return;
-+      setState(() {
-+        _configuration = configuration;
-+        if (fields.isNotEmpty && modes.containsKey(fields.first)) _mode = fields.first;
-+        final minutes = fields.length > 1 ? int.tryParse(fields[1]) : null;
-+        if (intervals.containsKey(minutes)) _minutes = minutes!;
-+      });
-+    } on FileSystemException {
-+      if (mounted) setState(() => _message = 'Could not read the rotation settings.');
-+    }
-+  }
-+
-+  Future<T?> _choose<T>(String title, Map<T, String> labels, T selected) => showDialog<T>(
-+    context: context,
-+    builder: (context) => SimpleDialog(
-+      title: Text(title),
-+      children: [
-+        for (final entry in labels.entries)
-+          FocusableSettingsTile(
-+            autofocus: entry.key == selected,
-+            leading: Icon(entry.key == selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-+            frameLeading: false,
-+            title: Text(entry.value),
-+            onPressed: () => Navigator.of(context).pop(entry.key),
-+          ),
-+      ],
-+    ),
-+  );
-+
-+  Future<void> _save({required String mode, required int minutes, required String action}) async {
-+    final configuration = _configuration;
-+    if (configuration == null || _saving) return;
-+    setState(() => _saving = true);
-+    try {
-+      if (action == 'next' || (action == 'apply' && mode != 'off')) {
-+        final preferences = context.read<SettingsService>();
-+        await preferences.setTimeBasedWallpaperEnabled(false);
-+        await preferences.setOpenverseSlideshowEnabled(false);
-+        await preferences.setUnsplashSlideshowEnabled(false);
-+        await preferences.setRedditWallpaperEnabled(false);
-+      }
-+      final token = DateTime.now().microsecondsSinceEpoch;
-+      final temporary = File('${configuration.path}.$token.tmp');
-+      await temporary.writeAsString('$mode $minutes $token $action\n', flush: true);
-+      await temporary.rename(configuration.path);
-+      if (!mounted) return;
-+      setState(() {
-+        _mode = mode;
-+        _minutes = minutes;
-+        _message = action == 'next' ? 'Next wallpaper requested.' : null;
-+      });
-+    } on FileSystemException {
-+      if (mounted) setState(() => _message = 'Could not save the rotation settings.');
-+    } finally {
-+      if (mounted) setState(() => _saving = false);
-+    }
-+  }
-+
-+  @override
-+  Widget build(BuildContext context) {
-+    final ready = !_saving && _configuration != null;
-+    return Column(
-+      children: [
-+        FocusableSettingsTile(
-+          leading: const Icon(Icons.shuffle),
-+          title: const Text('Rotation mode'),
-+          subtitle: Text(modes[_mode]!),
-+          showChevron: true,
-+          onPressed: !ready ? null : () async {
-+            final mode = await _choose('Rotation mode', modes, _mode);
-+            if (mode != null && mounted) await _save(mode: mode, minutes: _minutes, action: 'apply');
-+          },
-+        ),
-+        FocusableSettingsTile(
-+          leading: const Icon(Icons.timer_outlined),
-+          title: const Text('Rotation interval'),
-+          subtitle: Text(intervals[_minutes]!),
-+          showChevron: true,
-+          onPressed: !ready ? null : () async {
-+            final minutes = await _choose('Rotation interval', intervals, _minutes);
-+            if (minutes != null && mounted) await _save(mode: _mode, minutes: minutes, action: 'settings');
-+          },
-+        ),
-+        FocusableSettingsTile(
-+          leading: const Icon(Icons.skip_next_outlined),
-+          title: const Text('Next wallpaper'),
-+          subtitle: Text(_message ?? 'Pictures / Arc-TV-Dark'),
-+          onPressed: !ready ? null : () => _save(mode: _mode, minutes: _minutes, action: 'next'),
-+        ),
-+      ],
-+    );
-+  }
-+}
 diff --git a/lib/widgets/settings/wallpaper_panel_page.dart b/lib/widgets/settings/wallpaper_panel_page.dart
 index 871ef95..71df14d 100644
 --- a/lib/widgets/settings/wallpaper_panel_page.dart
@@ -2323,12 +2147,889 @@ index e1a38e2..d1a8cb7 100644
                  const SettingsSectionDivider(),
                  FocusableSettingsTile(
                    leading: const Icon(Icons.settings_outlined),
+diff --git a/lib/providers/wallpaper_service.dart b/lib/providers/wallpaper_service.dart
+index 6ff7798..735a02f 100644
+--- a/lib/providers/wallpaper_service.dart
++++ b/lib/providers/wallpaper_service.dart
+@@ -28,6 +28,9 @@ import 'package:arclauncher/providers/settings_service.dart';
+ import 'package:arclauncher/providers/unsplash_slideshow.dart';
+ import 'package:arclauncher/providers/openverse_slideshow.dart';
+ import 'package:flutter/cupertino.dart';
++import 'package:flutter/foundation.dart' show listEquals;
++import 'package:flutter/services.dart';
++import 'package:shared_preferences/shared_preferences.dart';
+ import 'package:path_provider/path_provider.dart';
+ 
+ class WallpaperService extends ChangeNotifier {
+@@ -42,8 +45,157 @@ class WallpaperService extends ChangeNotifier {
+   late File _wallpaperNightVideoFile;
+   bool _initialized = false;
+   Timer? _timer;
++  StreamSubscription<FileSystemEvent>? _localWallpaperChanges;
+   int _wallpaperRevision = 0;
+ 
++  final _rotationChannel = const MethodChannel('me.efesser.flauncher/method');
++  Timer? _localRotationTimer;
++  late File _rotationImage;
++  late SharedPreferences _rotationPreferences;
++  bool _rotationReady = false, _rotating = false;
++  String _rotationMode = 'shuffle';
++  int _rotationSeconds = 3600;
++  String? _rotationUri;
++  final _shuffleQueue = <String>[];
++  List<String> _shuffleLibrary = [];
++  int _rotationGeneration = 0;
++  String get localRotationMode => _rotationMode;
++  int get localRotationSeconds => _rotationSeconds;
++  bool get localRotationReady => _rotationReady;
++  bool get _canShowRotation =>
++      _rotationReady &&
++      _rotationMode != 'off' &&
++      !_settingsService.timeBasedWallpaperEnabled &&
++      !_settingsService.redditWallpaperEnabled &&
++      !_settingsService.unsplashSlideshowEnabled &&
++      !_settingsService.openverseSlideshowEnabled &&
++      _settingsService.wallpaperProviderUuid == null;
++
++  Future<void> _initLocalRotation(Directory directory) async {
++    _rotationImage = File('${directory.path}/wallpaper_rotation');
++    _rotationPreferences = await SharedPreferences.getInstance();
++    final legacy = File('${directory.path}/rotation.conf');
++    var previous = <String>[];
++    try {
++      if (await legacy.exists())
++        previous = (await legacy.readAsString()).trim().split(RegExp(r'\s+'));
++    } on FileSystemException {
++      // Existing settings remain readable from SharedPreferences.
++    }
++    final legacyMode = previous.isEmpty ? null : previous.first;
++    final legacySeconds = previous.length > 1
++        ? (int.tryParse(previous[1]) ?? 60) * 60
++        : 3600;
++    _rotationMode =
++        _rotationPreferences.getString('arc_local_rotation_mode') ??
++        (const ['off', 'ordered', 'shuffle'].contains(legacyMode)
++            ? legacyMode!
++            : (await _wallpaperFile.exists() ? 'off' : 'shuffle'));
++    _rotationSeconds =
++        _rotationPreferences.getInt('arc_local_rotation_seconds') ??
++        legacySeconds;
++    _rotationUri = _rotationPreferences.getString('arc_local_rotation_uri');
++    _rotationReady = true;
++    _configureLocalTimer();
++  }
++
++  void _configureLocalTimer() {
++    _localRotationTimer?.cancel();
++    if (!_rotationReady || _rotationMode == 'off') return;
++    _localRotationTimer = Timer.periodic(
++      Duration(seconds: _rotationSeconds.clamp(10, 86400)),
++      (_) => unawaited(_advanceLocalRotation()),
++    );
++  }
++
++  Future<void> setLocalRotation({
++    required String mode,
++    required int seconds,
++  }) async {
++    if (!_rotationReady) return;
++    ++_rotationGeneration;
++    final changed = _rotationMode != mode;
++    _rotationMode = mode;
++    _rotationSeconds = seconds;
++    if (changed) _shuffleQueue.clear();
++    await _rotationPreferences.setString('arc_local_rotation_mode', mode);
++    await _rotationPreferences.setInt('arc_local_rotation_seconds', seconds);
++    if (!_initialized) return;
++    _configureLocalTimer();
++    _updateWallpaper(force: true);
++    if (mode != 'off' && !_rotationImage.existsSync())
++      await _advanceLocalRotation();
++  }
++
++  Future<bool> nextLocalWallpaper() => _advanceLocalRotation(manual: true);
++
++  Future<bool> _advanceLocalRotation({bool manual = false}) async {
++    if (!_initialized ||
++        !_rotationReady ||
++        _rotating ||
++        (!manual && !_canShowRotation))
++      return false;
++    _rotating = true;
++    final generation = _rotationGeneration;
++    File? pending;
++    try {
++      final files =
++          await _rotationChannel.invokeListMethod<String>(
++            'arcRotationImages',
++          ) ??
++          [];
++      if (files.isEmpty || !_initialized || generation != _rotationGeneration)
++        return false;
++      if (files.length == 1 && files.first == _rotationUri) return false;
++      final String chosen;
++      if (_rotationMode == 'ordered') {
++        chosen = files[(files.indexOf(_rotationUri ?? '') + 1) % files.length];
++      } else {
++        if (!listEquals(files, _shuffleLibrary) || _shuffleQueue.isEmpty) {
++          _shuffleLibrary = List.of(files);
++          _shuffleQueue
++            ..clear()
++            ..addAll(files)
++            ..shuffle(_random);
++          if (_shuffleQueue.length > 1 && _shuffleQueue.last == _rotationUri) {
++            _shuffleQueue.insert(0, _shuffleQueue.removeLast());
++          }
++        }
++        chosen = _shuffleQueue.removeLast();
++      }
++      final bytes = await _rotationChannel.invokeMethod<Uint8List>(
++        'arcReadRotationImage',
++        chosen,
++      );
++      if (bytes == null ||
++          bytes.isEmpty ||
++          !_initialized ||
++          generation != _rotationGeneration)
++        return false;
++      final target = manual && _rotationMode == 'off'
++          ? _wallpaperFile
++          : _rotationImage;
++      pending = File('${target.path}.pending');
++      await pending.writeAsBytes(bytes, flush: true);
++      if (!_initialized || generation != _rotationGeneration) return false;
++      await pending.rename(target.path);
++      pending = null;
++      _rotationUri = chosen;
++      await _rotationPreferences.setString('arc_local_rotation_uri', chosen);
++      if (_initialized) await _refreshImageWallpaper(target);
++      return true;
++    } on PlatformException catch (error) {
++      debugPrint('Arc wallpaper rotation: ${error.code}');
++      return false;
++    } on FileSystemException catch (error) {
++      debugPrint('Arc wallpaper rotation: ${error.message}');
++      return false;
++    } finally {
++      if (pending != null && await pending.exists()) await pending.delete();
++      _rotating = false;
++    }
++  }
++
+   late UnsplashSlideshow _slideshow;
+   Timer? _slideshowTimer;
+   final Random _random = Random();
+@@ -53,9 +205,11 @@ class WallpaperService extends ChangeNotifier {
+   Timer? _openverseTimer;
+   File? _openverseFile;
+   (bool, int, String) _lastOpenverseConfig = (false, 0, '');
+-  (bool, int, String) get _openverseConfig =>
+-      (_settingsService.openverseSlideshowEnabled, _settingsService.openverseIntervalMinutes,
+-          _settingsService.openverseQuery);
++  (bool, int, String) get _openverseConfig => (
++    _settingsService.openverseSlideshowEnabled,
++    _settingsService.openverseIntervalMinutes,
++    _settingsService.openverseQuery,
++  );
+ 
+   late RedditSlideshow _redditSlideshow;
+   Timer? _redditTimer;
+@@ -73,16 +227,20 @@ class WallpaperService extends ChangeNotifier {
+   /// Current plugin video wallpaper, streamed from the provider; only exposed
+   /// while a provider is selected.
+   String? get pluginWallpaperVideoUri =>
+-      _settingsService.wallpaperProviderUuid != null ? _pluginWallpaperVideoUri : null;
++      _settingsService.wallpaperProviderUuid != null
++      ? _pluginWallpaperVideoUri
++      : null;
+ 
+   /// Whether any video wallpaper (local or plugin) covers the screen.
+-  bool get hasVideoBackground => wallpaperVideoFile != null || pluginWallpaperVideoUri != null;
++  bool get hasVideoBackground =>
++      wallpaperVideoFile != null || pluginWallpaperVideoUri != null;
+ 
+   static const Duration redditConfigDebounce = Duration(seconds: 3);
+ 
+   /// Credit to display while the Reddit wallpaper is on screen.
+   String? get redditWallpaperCredit {
+-    if (!_settingsService.redditWallpaperEnabled || _redditFile == null) return null;
++    if (!_settingsService.redditWallpaperEnabled || _redditFile == null)
++      return null;
+     final sub = _settingsService.redditCurrentSubreddit;
+     final author = _settingsService.redditCurrentAuthor;
+     if (sub != null && sub.isNotEmpty) {
+@@ -95,11 +253,15 @@ class WallpaperService extends ChangeNotifier {
+   }
+ 
+   String? get redditWallpaperTitle =>
+-      _settingsService.redditWallpaperEnabled && _redditFile != null ? _settingsService.redditCurrentTitle : null;
++      _settingsService.redditWallpaperEnabled && _redditFile != null
++      ? _settingsService.redditCurrentTitle
++      : null;
+ 
+   /// Photographer credit to display while the Unsplash slideshow is on screen.
+   String? get slideshowAuthor =>
+-      _settingsService.unsplashSlideshowEnabled && _slideshowFile != null ? _settingsService.unsplashAuthor : null;
++      _settingsService.unsplashSlideshowEnabled && _slideshowFile != null
++      ? _settingsService.unsplashAuthor
++      : null;
+ 
+   ImageProvider? _wallpaper;
+   int get wallpaperRevision => _wallpaperRevision;
+@@ -131,8 +293,10 @@ class WallpaperService extends ChangeNotifier {
+   );
+   // Slideshow settings that require restarting its timer when they change.
+   (bool, int) _lastSlideshowConfig = (false, 0);
+-  (bool, int) get _slideshowConfig =>
+-      (_settingsService.unsplashSlideshowEnabled, _settingsService.unsplashIntervalMinutes);
++  (bool, int) get _slideshowConfig => (
++    _settingsService.unsplashSlideshowEnabled,
++    _settingsService.unsplashIntervalMinutes,
++  );
+ 
+   (bool, int, List<String>, String) _lastRedditConfig = (false, 0, [], '');
+   (bool, int, List<String>, String) get _redditConfig => (
+@@ -156,7 +320,7 @@ class WallpaperService extends ChangeNotifier {
+     }
+     if (_initialized && _slideshowConfig != _lastSlideshowConfig) {
+       _lastSlideshowConfig = _slideshowConfig;
+-    _lastOpenverseConfig = _openverseConfig;
++      _lastOpenverseConfig = _openverseConfig;
+       _updateSlideshowState();
+       _updateWallpaper(force: true);
+     }
+@@ -181,6 +345,9 @@ class WallpaperService extends ChangeNotifier {
+ 
+   @override
+   void dispose() {
++    _initialized = false;
++    _localWallpaperChanges?.cancel();
++    _localRotationTimer?.cancel();
+     _settingsService.removeListener(_onSettingsChanged);
+     _timer?.cancel();
+     _slideshowTimer?.cancel();
+@@ -195,6 +362,19 @@ class WallpaperService extends ChangeNotifier {
+   Future<void> _init() async {
+     final directory = await getApplicationDocumentsDirectory();
+     _wallpaperFile = File("${directory.path}/wallpaper");
++    if (FileSystemEntity.isWatchSupported) {
++      _localWallpaperChanges = directory.watch().listen(
++        (event) async {
++          if (event.path != _wallpaperFile.path &&
++              !(event is FileSystemMoveEvent &&
++                  event.destination == _wallpaperFile.path))
++            return;
++          await FileImage(_wallpaperFile).evict();
++          if (_initialized) _updateWallpaper(force: true);
++        },
++        onError: (Object error) => debugPrint('Wallpaper watch failed: $error'),
++      );
++    }
+     _wallpaperDayFile = File("${directory.path}/wallpaper_day");
+     _wallpaperNightFile = File("${directory.path}/wallpaper_night");
+     _wallpaperVideoFile = File("${directory.path}/wallpaper_video");
+@@ -202,12 +382,25 @@ class WallpaperService extends ChangeNotifier {
+     _wallpaperNightVideoFile = File("${directory.path}/wallpaper_night_video");
+     _slideshow = UnsplashSlideshow(Directory("${directory.path}/slideshow"));
+     _slideshowFile = newestCachedImage(_slideshow.cacheDir);
+-    _openverseSlideshow = OpenverseSlideshow(Directory("${directory.path}/openverse_slideshow"));
++    _openverseSlideshow = OpenverseSlideshow(
++      Directory("${directory.path}/openverse_slideshow"),
++    );
+     _openverseFile = newestCachedImage(_openverseSlideshow.cacheDir);
+-    _redditSlideshow = RedditSlideshow(Directory("${directory.path}/reddit_slideshow"));
++    _redditSlideshow = RedditSlideshow(
++      Directory("${directory.path}/reddit_slideshow"),
++    );
+     _redditFile = newestCachedImage(_redditSlideshow.cacheDir);
+     _pluginWallpaperFile = File("${directory.path}/wallpaper_plugin");
+     _initialized = true;
++    await _initLocalRotation(directory);
++    if (_canShowRotation &&
++        (!_rotationImage.existsSync() ||
++            DateTime.now()
++                    .difference(_rotationImage.lastModifiedSync())
++                    .inSeconds >=
++                _rotationSeconds)) {
++      unawaited(_advanceLocalRotation());
++    }
+ 
+     _lastTimeBasedConfig = _timeBasedConfig;
+     _lastSlideshowConfig = _slideshowConfig;
+@@ -226,11 +419,14 @@ class WallpaperService extends ChangeNotifier {
+     _slideshowTimer?.cancel();
+     _slideshowTimer = null;
+     if (!_settingsService.unsplashSlideshowEnabled) return;
+-    final interval = Duration(minutes: _settingsService.unsplashIntervalMinutes);
++    final interval = Duration(
++      minutes: _settingsService.unsplashIntervalMinutes,
++    );
+     _slideshowTimer = Timer.periodic(interval, (_) => _advanceSlideshow());
+     final file = _slideshowFile;
+     // Reuse the cached image after a reboot unless it is already due for a change.
+-    if (file == null || DateTime.now().difference(file.lastModifiedSync()) >= interval) {
++    if (file == null ||
++        DateTime.now().difference(file.lastModifiedSync()) >= interval) {
+       _advanceSlideshow();
+     }
+   }
+@@ -239,8 +435,16 @@ class WallpaperService extends ChangeNotifier {
+     final isDay = isDayTime(DateTime.now());
+     final result = await _slideshow.next(
+       isDay
+-          ? pickSlideshowFilter(_settingsService.unsplashDaySources, defaultDaySlideshowSources, _random)
+-          : pickSlideshowFilter(_settingsService.unsplashNightSources, defaultNightSlideshowSources, _random),
++          ? pickSlideshowFilter(
++              _settingsService.unsplashDaySources,
++              defaultDaySlideshowSources,
++              _random,
++            )
++          : pickSlideshowFilter(
++              _settingsService.unsplashNightSources,
++              defaultNightSlideshowSources,
++              _random,
++            ),
+       _settingsService.unsplashAccessKey,
+     );
+     if (result == null || !_settingsService.unsplashSlideshowEnabled) return;
+@@ -254,7 +458,9 @@ class WallpaperService extends ChangeNotifier {
+     _openverseTimer?.cancel();
+     _openverseTimer = null;
+     if (!_settingsService.openverseSlideshowEnabled) return;
+-    final interval = Duration(minutes: _settingsService.openverseIntervalMinutes);
++    final interval = Duration(
++      minutes: _settingsService.openverseIntervalMinutes,
++    );
+     _openverseTimer = Timer.periodic(interval, (_) => _advanceOpenverse());
+     final file = _openverseFile;
+     // Reuse the cached image after a reboot unless it is already due for a change.
+@@ -266,7 +472,9 @@ class WallpaperService extends ChangeNotifier {
+   }
+ 
+   Future<void> _advanceOpenverse() async {
+-    final result = await _openverseSlideshow.next(_settingsService.openverseQuery);
++    final result = await _openverseSlideshow.next(
++      _settingsService.openverseQuery,
++    );
+     if (result == null || !_settingsService.openverseSlideshowEnabled) return;
+     final (file, author) = result;
+     _openverseFile = file;
+@@ -281,7 +489,8 @@ class WallpaperService extends ChangeNotifier {
+     final interval = Duration(minutes: _settingsService.redditIntervalMinutes);
+     _redditTimer = Timer.periodic(interval, (_) => advanceRedditWallpaper());
+     final file = _redditFile;
+-    if (file == null || DateTime.now().difference(file.lastModifiedSync()) >= interval) {
++    if (file == null ||
++        DateTime.now().difference(file.lastModifiedSync()) >= interval) {
+       advanceRedditWallpaper();
+     }
+   }
+@@ -290,14 +499,22 @@ class WallpaperService extends ChangeNotifier {
+     final result = await _redditSlideshow.next(
+       subreddits: _settingsService.redditSubreddits,
+       sort: RedditSort.fromKey(_settingsService.redditSort),
+-      clientId: _settingsService.redditClientId.isNotEmpty ? _settingsService.redditClientId : null,
+-      clientSecret: _settingsService.redditClientSecret.isNotEmpty ? _settingsService.redditClientSecret : null,
++      clientId: _settingsService.redditClientId.isNotEmpty
++          ? _settingsService.redditClientId
++          : null,
++      clientSecret: _settingsService.redditClientSecret.isNotEmpty
++          ? _settingsService.redditClientSecret
++          : null,
+       random: _random,
+     );
+     if (result == null || !_settingsService.redditWallpaperEnabled) return;
+     final (file, post) = result;
+     _redditFile = file;
+-    await _settingsService.setRedditWallpaperInfo(title: post.title, author: post.author, subreddit: post.subreddit);
++    await _settingsService.setRedditWallpaperInfo(
++      title: post.title,
++      author: post.author,
++      subreddit: post.subreddit,
++    );
+     _updateWallpaper(force: true);
+   }
+ 
+@@ -309,12 +526,16 @@ class WallpaperService extends ChangeNotifier {
+       _pluginWallpaperVideoUri = null;
+       return;
+     }
+-    _pluginTimer = Timer.periodic(pluginWallpaperRefresh, (_) => _advancePluginWallpaper());
++    _pluginTimer = Timer.periodic(
++      pluginWallpaperRefresh,
++      (_) => _advancePluginWallpaper(),
++    );
+     final file = _pluginWallpaperFile;
+     // Reuse the cached wallpaper after a reboot unless it is missing or already due for a change.
+     if (file == null ||
+         !file.existsSync() ||
+-        DateTime.now().difference(file.lastModifiedSync()) >= pluginWallpaperRefresh) {
++        DateTime.now().difference(file.lastModifiedSync()) >=
++            pluginWallpaperRefresh) {
+       _advancePluginWallpaper();
+     }
+   }
+@@ -343,7 +564,10 @@ class WallpaperService extends ChangeNotifier {
+   void _updateTimerState() {
+     final enabled = _settingsService.timeBasedWallpaperEnabled;
+     if (enabled && (_timer == null || !_timer!.isActive)) {
+-      _timer = Timer.periodic(const Duration(minutes: 1), (_) => _updateWallpaper());
++      _timer = Timer.periodic(
++        const Duration(minutes: 1),
++        (_) => _updateWallpaper(),
++      );
+     } else if (!enabled && _timer != null) {
+       _timer?.cancel();
+       _timer = null;
+@@ -411,13 +635,21 @@ class WallpaperService extends ChangeNotifier {
+     if (pluginVideoUri != null) {
+       // The plugin video background covers the screen instead of an image.
+       newWallpaper = null;
+-    } else if (_settingsService.wallpaperProviderUuid != null && pluginFile != null && pluginFile.existsSync()) {
++    } else if (_settingsService.wallpaperProviderUuid != null &&
++        pluginFile != null &&
++        pluginFile.existsSync()) {
+       newWallpaper = FileImage(pluginFile);
+-    } else if (_settingsService.redditWallpaperEnabled && redditFile != null && redditFile.existsSync()) {
++    } else if (_settingsService.redditWallpaperEnabled &&
++        redditFile != null &&
++        redditFile.existsSync()) {
+       newWallpaper = FileImage(redditFile);
+-    } else if (_settingsService.unsplashSlideshowEnabled && slideshowFile != null && slideshowFile.existsSync()) {
++    } else if (_settingsService.unsplashSlideshowEnabled &&
++        slideshowFile != null &&
++        slideshowFile.existsSync()) {
+       newWallpaper = FileImage(slideshowFile);
+-    } else if (_settingsService.openverseSlideshowEnabled && openverseFile != null && openverseFile.existsSync()) {
++    } else if (_settingsService.openverseSlideshowEnabled &&
++        openverseFile != null &&
++        openverseFile.existsSync()) {
+       newWallpaper = FileImage(openverseFile);
+     } else if (videoFile != null) {
+       newWallpaper = null;
+@@ -429,6 +661,8 @@ class WallpaperService extends ChangeNotifier {
+       } else if (_wallpaperFile.existsSync()) {
+         newWallpaper = FileImage(_wallpaperFile); // Fallback
+       }
++    } else if (_canShowRotation && _rotationImage.existsSync()) {
++      newWallpaper = FileImage(_rotationImage);
+     } else if (_wallpaperFile.existsSync()) {
+       newWallpaper = FileImage(_wallpaperFile);
+     }
+@@ -441,6 +675,8 @@ class WallpaperService extends ChangeNotifier {
+   }
+ 
+   Future<void> pickWallpaper(File sourceFile) async {
++    if (_rotationReady && _rotationMode != 'off')
++      await setLocalRotation(mode: 'off', seconds: _rotationSeconds);
+     await _saveImage(sourceFile, _wallpaperFile);
+   }
+ 
+@@ -452,7 +688,10 @@ class WallpaperService extends ChangeNotifier {
+         return;
+       }
+     }
+-    await _saveImageBytes(await _channel.loadContentUriImage(sourceUri), _wallpaperFile);
++    final bytes = await _channel.loadContentUriImage(sourceUri);
++    if (bytes.isNotEmpty && _rotationReady && _rotationMode != 'off')
++      await setLocalRotation(mode: 'off', seconds: _rotationSeconds);
++    await _saveImageBytes(bytes, _wallpaperFile);
+   }
+ 
+   Future<void> pickWallpaperDay(File sourceFile) async {
+@@ -467,7 +706,10 @@ class WallpaperService extends ChangeNotifier {
+         return;
+       }
+     }
+-    await _saveImageBytes(await _channel.loadContentUriImage(sourceUri), _wallpaperDayFile);
++    await _saveImageBytes(
++      await _channel.loadContentUriImage(sourceUri),
++      _wallpaperDayFile,
++    );
+   }
+ 
+   Future<void> pickWallpaperNight(File sourceFile) async {
+@@ -482,7 +724,10 @@ class WallpaperService extends ChangeNotifier {
+         return;
+       }
+     }
+-    await _saveImageBytes(await _channel.loadContentUriImage(sourceUri), _wallpaperNightFile);
++    await _saveImageBytes(
++      await _channel.loadContentUriImage(sourceUri),
++      _wallpaperNightFile,
++    );
+   }
+ 
+   Future<void> pickVideoWallpaper(File sourceFile) async {
+@@ -570,7 +815,8 @@ class WallpaperService extends ChangeNotifier {
+   File? _pairedImageForVideo(File videoFile) {
+     if (videoFile.path == _wallpaperVideoFile.path) return _wallpaperFile;
+     if (videoFile.path == _wallpaperDayVideoFile.path) return _wallpaperDayFile;
+-    if (videoFile.path == _wallpaperNightVideoFile.path) return _wallpaperNightFile;
++    if (videoFile.path == _wallpaperNightVideoFile.path)
++      return _wallpaperNightFile;
+     return null;
+   }
+ 
+diff --git a/lib/widgets/settings/local_wallpaper_rotation_controls.dart b/lib/widgets/settings/local_wallpaper_rotation_controls.dart
+new file mode 100644
+index 0000000..4518df1
+--- /dev/null
++++ b/lib/widgets/settings/local_wallpaper_rotation_controls.dart
+@@ -0,0 +1,144 @@
++import 'package:arclauncher/providers/settings_service.dart';
++import 'package:arclauncher/providers/wallpaper_service.dart';
++import 'package:arclauncher/widgets/settings/focusable_settings_tile.dart';
++import 'package:flutter/material.dart';
++import 'package:provider/provider.dart';
++
++class LocalWallpaperRotationControls extends StatefulWidget {
++  const LocalWallpaperRotationControls({super.key});
++
++  @override
++  State<LocalWallpaperRotationControls> createState() =>
++      _LocalWallpaperRotationControlsState();
++}
++
++class _LocalWallpaperRotationControlsState
++    extends State<LocalWallpaperRotationControls> {
++  static const modes = {
++    'shuffle': 'Shuffle',
++    'ordered': 'In order',
++    'off': 'Off',
++  };
++  static const intervals = {
++    10: '10 seconds (test)',
++    300: '5 minutes',
++    900: '15 minutes',
++    1800: '30 minutes',
++    3600: '1 hour',
++    7200: '2 hours',
++    14400: '4 hours',
++    43200: '12 hours',
++    86400: '1 day',
++  };
++  bool _saving = false;
++  String? _message;
++
++  Future<T?> _choose<T>(String title, Map<T, String> labels, T selected) =>
++      showDialog<T>(
++        context: context,
++        builder: (context) => SimpleDialog(
++          title: Text(title),
++          children: [
++            for (final entry in labels.entries)
++              FocusableSettingsTile(
++                autofocus: entry.key == selected,
++                leading: Icon(
++                  entry.key == selected
++                      ? Icons.radio_button_checked
++                      : Icons.radio_button_unchecked,
++                ),
++                frameLeading: false,
++                title: Text(entry.value),
++                onPressed: () => Navigator.of(context).pop(entry.key),
++              ),
++          ],
++        ),
++      );
++
++  Future<void> _apply(
++    WallpaperService wallpaper, {
++    String? mode,
++    int? seconds,
++    bool next = false,
++  }) async {
++    final settings = context.read<SettingsService>();
++    setState(() {
++      _saving = true;
++      _message = null;
++    });
++    try {
++      if (next || (mode != null && mode != 'off')) {
++        await settings.setTimeBasedWallpaperEnabled(false);
++        await settings.setOpenverseSlideshowEnabled(false);
++        await settings.setUnsplashSlideshowEnabled(false);
++        await settings.setRedditWallpaperEnabled(false);
++        await settings.setWallpaperProviderUuid(null);
++        await wallpaper.cleanVideoWallpaperFiles();
++      }
++      if (next) {
++        final updated = await wallpaper.nextLocalWallpaper();
++        if (mounted)
++          setState(
++            () => _message = updated
++                ? 'Wallpaper changed'
++                : 'No other readable wallpapers',
++          );
++      } else {
++        await wallpaper.setLocalRotation(
++          mode: mode ?? wallpaper.localRotationMode,
++          seconds: seconds ?? wallpaper.localRotationSeconds,
++        );
++      }
++    } finally {
++      if (mounted) setState(() => _saving = false);
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final wallpaper = context.watch<WallpaperService>();
++    final ready = !_saving && wallpaper.localRotationReady;
++    final mode = wallpaper.localRotationMode,
++        seconds = wallpaper.localRotationSeconds;
++    return Column(
++      children: [
++        FocusableSettingsTile(
++          leading: const Icon(Icons.shuffle),
++          title: const Text('Rotation mode'),
++          subtitle: Text(modes[mode] ?? mode),
++          showChevron: true,
++          onPressed: !ready
++              ? null
++              : () async {
++                  final selection = await _choose('Rotation mode', modes, mode);
++                  if (selection != null && mounted)
++                    await _apply(wallpaper, mode: selection);
++                },
++        ),
++        FocusableSettingsTile(
++          leading: const Icon(Icons.timer_outlined),
++          title: const Text('Rotation interval'),
++          subtitle: Text(intervals[seconds] ?? '$seconds seconds'),
++          showChevron: true,
++          onPressed: !ready
++              ? null
++              : () async {
++                  final selection = await _choose(
++                    'Rotation interval',
++                    intervals,
++                    seconds,
++                  );
++                  if (selection != null && mounted)
++                    await _apply(wallpaper, seconds: selection);
++                },
++        ),
++        FocusableSettingsTile(
++          leading: const Icon(Icons.skip_next_outlined),
++          title: const Text('Next wallpaper'),
++          subtitle: Text(_message ?? 'Pictures / Arc-TV-Dark'),
++          onPressed: !ready ? null : () => _apply(wallpaper, next: true),
++        ),
++      ],
++    );
++  }
++}
+diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/InstalledWidgetHost.java b/android/app/src/main/java/com/leanbitlab/ltvL/InstalledWidgetHost.java
+new file mode 100644
+index 0000000..68275b5
+--- /dev/null
++++ b/android/app/src/main/java/com/leanbitlab/ltvL/InstalledWidgetHost.java
+@@ -0,0 +1,197 @@
++
++package com.omeda.arc;
++
++import android.app.Activity;
++import android.appwidget.AppWidgetHost;
++import android.appwidget.AppWidgetManager;
++import android.appwidget.AppWidgetProviderInfo;
++import android.content.ComponentName;
++import android.content.Context;
++import android.content.Intent;
++import android.os.Build;
++import android.view.View;
++import android.widget.TextView;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import io.flutter.plugin.common.MethodChannel;
++import io.flutter.plugin.common.StandardMessageCodec;
++import io.flutter.plugin.platform.PlatformView;
++import io.flutter.plugin.platform.PlatformViewFactory;
++
++final class InstalledWidgetHost extends PlatformViewFactory {
++    private static final int HOST_ID=2803;
++    private static final int BIND=4810, CONFIGURE=4811;
++    private final Activity activity;
++    private final AppWidgetManager manager;
++    private final AppWidgetHost host;
++    private MethodChannel.Result pending;
++    private int pendingId=AppWidgetManager.INVALID_APPWIDGET_ID;
++    private boolean listening;
++
++    InstalledWidgetHost(Activity activity) {
++        super(StandardMessageCodec.INSTANCE);
++        this.activity=activity;
++        manager=AppWidgetManager.getInstance(activity);
++        host=new AppWidgetHost(activity,HOST_ID);
++    }
++
++    void start() {
++        if (listening) return;
++        try {
++            host.startListening();
++            listening=true;
++        } catch (RuntimeException failure) {
++            android.util.Log.w("ArcWidgets","Widget listener unavailable",failure);
++        }
++    }
++
++    void stop() {
++        if (!listening) return;
++        host.stopListening();
++        listening=false;
++    }
++
++    void close() {
++        if (pending != null) cancel(null);
++        stop();
++    }
++
++    List<Map<String,Object>> providers() {
++        var choices=new ArrayList<Map<String,Object>>();
++        for(var info:manager.getInstalledProviders()) {
++            if((info.widgetCategory & AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)==0) continue;
++            var item=describe(info);
++            item.put("provider",info.provider.flattenToString());
++            choices.add(item);
++        }
++        choices.sort((first,second)->first.get("label").toString()
++                .compareToIgnoreCase(second.get("label").toString()));
++        return choices;
++    }
++
++    private Map<String,Object> describe(AppWidgetProviderInfo info) {
++        var result=new HashMap<String,Object>();
++        var packages=activity.getPackageManager();
++        result.put("label",info.loadLabel(packages));
++        try {
++            var app=packages.getApplicationInfo(info.provider.getPackageName(),0);
++            result.put("app",packages.getApplicationLabel(app).toString());
++        } catch (android.content.pm.PackageManager.NameNotFoundException missing) {
++            result.put("app",info.provider.getPackageName());
++        }
++        float density=activity.getResources().getDisplayMetrics().density;
++        result.put("width",(int)Math.ceil(info.minWidth/density));
++        result.put("height",(int)Math.ceil(info.minHeight/density));
++        return result;
++    }
++
++    void add(String name, MethodChannel.Result callback) {
++        if (pending!=null) {
++            callback.error("binding_busy","Finish adding the previous widget first",null);
++            return;
++        }
++        var provider=ComponentName.unflattenFromString(name);
++        if(provider==null || manager.getInstalledProviders().stream().noneMatch(info->info.provider.equals(provider))) {
++            callback.error("provider_missing","This widget is no longer installed",null);
++            return;
++        }
++        pending=callback;
++        try {
++            pendingId=host.allocateAppWidgetId();
++            if(manager.bindAppWidgetIdIfAllowed(pendingId,provider)) {
++                configureOrFinish();
++            } else {
++                var request=new Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
++                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,pendingId)
++                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER,provider);
++                activity.startActivityForResult(request,BIND);
++            }
++        } catch(RuntimeException error) {
++            cancel("Android could not authorize this widget");
++        }
++    }
++
++    boolean onActivityResult(int request,int result) {
++        if(request!=BIND && request!=CONFIGURE) return false;
++        if(pending==null) return true;
++        if(result!=Activity.RESULT_OK) cancel(null);
++        else if(request==BIND) configureOrFinish();
++        else finish();
++        return true;
++    }
++
++    private void configureOrFinish() {
++        var info=manager.getAppWidgetInfo(pendingId);
++        if(info==null) {
++            cancel("Android did not bind the widget");
++            return;
++        }
++        boolean optional=Build.VERSION.SDK_INT>=31 &&
++            (info.widgetFeatures & AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL)!=0;
++        if(info.configure==null || optional) {
++            finish();
++            return;
++        }
++        try {
++            host.startAppWidgetConfigureActivityForResult(activity,pendingId,0,CONFIGURE,null);
++        } catch(RuntimeException error) {
++            cancel("Could not open this widget's setup");
++        }
++    }
++
++    private void finish() {
++        var info=manager.getAppWidgetInfo(pendingId);
++        if(info==null) {
++            cancel("Widget is no longer available");
++            return;
++        }
++        var added=describe(info);
++        added.put("id",pendingId);
++        var callback=pending;
++        pending=null;
++        pendingId=AppWidgetManager.INVALID_APPWIDGET_ID;
++        callback.success(added);
++    }
++
++    private void cancel(String error) {
++        var callback=pending;
++        pending=null;
++        if(pendingId!=AppWidgetManager.INVALID_APPWIDGET_ID) host.deleteAppWidgetId(pendingId);
++        pendingId=AppWidgetManager.INVALID_APPWIDGET_ID;
++        if(error==null) callback.success(null);
++        else callback.error("widget_setup",error,null);
++    }
++
++    void remove(int id) {
++        host.deleteAppWidgetId(id);
++    }
++
++    @Override public PlatformView create(Context context,int viewId,Object args) {
++        int id=((Number)args).intValue();
++        var info=manager.getAppWidgetInfo(id);
++        if(info==null) {
++            var missing=new TextView(context);
++            missing.setText("Widget unavailable");
++            return new PlatformView() {
++                @Override public View getView() {return missing;}
++                @Override public void dispose(){}
++            };
++        }
++        var view=host.createView(context,id,info);
++        view.setFocusable(false);
++        view.addOnLayoutChangeListener((v,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
++            if(right-left==oldRight-oldLeft && bottom-top==oldBottom-oldTop) return;
++            float density=context.getResources().getDisplayMetrics().density;
++            int width=Math.max(1,Math.round((right-left)/density));
++            int height=Math.max(1,Math.round((bottom-top)/density));
++            view.updateAppWidgetSize(null,width,height,width,height);
++        });
++        return new PlatformView() {
++            @Override public View getView() {return view;}
++            @Override public void dispose(){}
++        };
++    }
++}
++
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..39871e0
+index 0000000..9f690d2
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,2823 @@
+@@ -0,0 +1,2986 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
@@ -2349,6 +3050,15 @@ index 0000000..39871e0
 +  'photos': ('Photo Slideshow', Icons.photo_library_outlined),
 +  'date': ('Calendar Date', Icons.calendar_today),
 +};
++
++bool _isInstalledWidget(String id) => id.startsWith('installed:');
++int _installedId(String id) => int.parse(id.substring('installed:'.length));
++(String, IconData) _widgetInfo(SharedPreferences prefs, String id) =>
++    _catalog[id] ??
++    (
++      prefs.getString('arc_installed_label_$id') ?? 'App widget',
++      Icons.widgets_outlined,
++    );
 +
 +const _platform = MethodChannel('me.efesser.flauncher/method');
 +final _homeWidgets = ChangeNotifier();
@@ -2381,6 +3091,109 @@ index 0000000..39871e0
 +    if (mounted) setState(() {});
 +  }
 +
++  bool _installingWidget = false;
++
++  Future<void> _chooseInstalledWidget(SharedPreferences prefs) async {
++    if (_installingWidget) return;
++    setState(() => _installingWidget = true);
++    try {
++      final results =
++          await _platform.invokeListMethod<Map<Object?, Object?>>(
++            'arcInstalledWidgetProviders',
++          ) ??
++          [];
++      if (!mounted) return;
++      final choice = await showDialog<String>(
++        context: context,
++        builder: (context) => SimpleDialog(
++          title: const Text('Widgets from installed apps'),
++          children: [
++            if (results.isEmpty)
++              const Padding(
++                padding: EdgeInsets.all(18),
++                child: Text('No installed apps expose a home screen widget.'),
++              ),
++            for (final (index, info) in results.indexed)
++              TextButton(
++                autofocus: index == 0,
++                onPressed: () =>
++                    Navigator.pop(context, info['provider'] as String),
++                child: Text("${info['app']} · ${info['label']}"),
++              ),
++            TextButton(
++              onPressed: () => Navigator.pop(context),
++              child: const Text('Cancel'),
++            ),
++          ],
++        ),
++      );
++      if (choice == null || !mounted) return;
++      final added = await _platform.invokeMapMethod<String, dynamic>(
++        'arcAddInstalledWidget',
++        choice,
++      );
++      if (added == null) return;
++      final id = 'installed:${added['id']}';
++      await prefs.setString(
++        'arc_installed_label_$id',
++        added['label'] as String? ?? 'App widget',
++      );
++      await prefs.setInt(
++        'arc_installed_width_$id',
++        added['width'] as int? ?? 0,
++      );
++      await prefs.setInt(
++        'arc_installed_height_$id',
++        added['height'] as int? ?? 0,
++      );
++      final current = prefs.getStringList(_enabledKey) ?? [];
++      await _update(prefs.setStringList(_enabledKey, [...current, id]));
++    } on PlatformException catch (error) {
++      if (mounted)
++        await showDialog<void>(
++          context: context,
++          builder: (context) => AlertDialog(
++            content: Text(error.message ?? 'Could not add this widget'),
++            actions: [
++              TextButton(
++                onPressed: () => Navigator.pop(context),
++                child: const Text('OK'),
++              ),
++            ],
++          ),
++        );
++    } finally {
++      if (mounted) setState(() => _installingWidget = false);
++    }
++  }
++
++  Future<void> _removeInstalledWidget(
++    SharedPreferences prefs,
++    String id,
++  ) async {
++    if (_installingWidget) return;
++    setState(() => _installingWidget = true);
++    try {
++      final current = prefs.getStringList(_enabledKey) ?? [];
++      if (!await prefs.setStringList(
++        _enabledKey,
++        current.where((item) => item != id).toList(),
++      ))
++        return;
++      _homeWidgets.notifyListeners();
++      await _platform.invokeMethod<void>(
++        'arcRemoveInstalledWidget',
++        _installedId(id),
++      );
++      for (final key
++          in prefs.getKeys().where((key) => key.endsWith('_$id')).toList()) {
++        await prefs.remove(key);
++      }
++    } finally {
++      if (mounted) setState(() => _installingWidget = false);
++    }
++  }
++
 +  @override
 +  Widget build(BuildContext context) {
 +    final prefs = _prefs;
@@ -2393,6 +3206,20 @@ index 0000000..39871e0
 +        const Text(
 +          'On Home, hold OK to move a widget. Press OK twice for options.',
 +        ),
++        OutlinedButton.icon(
++          onPressed: _installingWidget
++              ? null
++              : () => _chooseInstalledWidget(prefs),
++          icon: const Icon(Icons.widgets_outlined),
++          label: const Text('Add widget from installed app'),
++        ),
++        for (final id in enabled.where(_isInstalledWidget))
++          TextButton(
++            onPressed: _installingWidget
++                ? null
++                : () => _removeInstalledWidget(prefs, id),
++            child: Text('Remove ' + _widgetInfo(prefs, id).$1),
++          ),
 +        for (final entry in _catalog.entries) ...[
 +          OutlinedButton.icon(
 +            autofocus: entry.key == 'clock',
@@ -2518,17 +3345,18 @@ index 0000000..39871e0
 +      }
 +
 +      return AlertDialog(
-+        title: Text('Customize ${_catalog[id]!.$1}'),
++        title: Text('Customize ${_widgetInfo(prefs, id).$1}'),
 +        content: SizedBox(
 +          width: 460,
 +          child: ListView(
 +            shrinkWrap: true,
 +            children: [
-+              choice(
-+                id == 'clock' ? 'Watch face' : 'Style',
-+                'style',
-+                _styles[id]!,
-+              ),
++              if (_styles.containsKey(id))
++                choice(
++                  id == 'clock' ? 'Watch face' : 'Style',
++                  'style',
++                  _styles[id]!,
++                ),
 +              choice('Theme', 'theme', _themes.keys.toList()),
 +              choice('Shape', 'shape', const [
 +                'Rounded',
@@ -4031,7 +4859,7 @@ index 0000000..39871e0
 +        listenable: _homeWidgets,
 +        builder: (context, _) {
 +          final enabled = (prefs.getStringList(_enabledKey) ?? [])
-+              .where(_catalog.containsKey)
++              .where((id) => _catalog.containsKey(id) || _isInstalledWidget(id))
 +              .toList();
 +          if (enabled.isEmpty) return SizedBox(height: widget.minimumHeight);
 +          return LayoutBuilder(
@@ -4049,6 +4877,17 @@ index 0000000..39871e0
 +                    id,
 +                    Size(
 +                      _customWidgetWidth(prefs, id, available) ??
++                          (_isInstalledWidget(id)
++                              ? math.min(
++                                  available,
++                                  math.max(
++                                    width,
++                                    (prefs.getInt('arc_installed_width_$id') ??
++                                            0) +
++                                        24,
++                                  ),
++                                )
++                              : null) ??
 +                          switch (_option(prefs, id, 'size', 'Medium')) {
 +                            'Small' => math.min(
 +                              available,
@@ -4059,6 +4898,18 @@ index 0000000..39871e0
 +                            _ => width,
 +                          },
 +                      _customWidgetHeight(prefs, id) ??
++                          (_isInstalledWidget(id)
++                              ? math
++                                    .max(
++                                      145,
++                                      (prefs.getInt(
++                                                'arc_installed_height_$id',
++                                              ) ??
++                                              0) +
++                                          49,
++                                    )
++                                    .toDouble()
++                              : null) ??
 +                          (_option(prefs, id, 'size', 'Medium') == 'Large'
 +                              ? 204
 +                              : 145),
@@ -4221,8 +5072,12 @@ index 0000000..39871e0
 +  Map<String, dynamic>? _forecast;
 +  bool _cached = false;
 +  String _place = '';
-+  String get _style =>
-+      _option(widget.prefs, widget.id, 'style', _styles[widget.id]!.first);
++  String get _style => _option(
++    widget.prefs,
++    widget.id,
++    'style',
++    _styles[widget.id]?.first ?? '',
++  );
 +  late String _units;
 +  bool _sampling = false;
 +  int _photo = 0, _photoElapsed = 0;
@@ -4251,7 +5106,7 @@ index 0000000..39871e0
 +      'photos' => 6,
 +      'system' => 1,
 +      'music' => 2,
-+      _ => 15,
++      _ => _isInstalledWidget(widget.id) ? 0 : 15,
 +    };
 +    if (seconds > 0)
 +      _timer = Timer.periodic(
@@ -4936,7 +5791,7 @@ index 0000000..39871e0
 +
 +  @override
 +  Widget build(BuildContext context) {
-+    final title = _catalog[widget.id]!;
++    final title = _widgetInfo(widget.prefs, widget.id);
 +    final now = DateTime.now();
 +    final (background, accent) =
 +        _themes[_option(widget.prefs, widget.id, 'theme', 'Arc')] ??
@@ -4966,54 +5821,62 @@ index 0000000..39871e0
 +        ? 'Off'
 +        : _option(widget.prefs, widget.id, 'motion', 'Off');
 +    final showTitle = _option(widget.prefs, widget.id, 'title', 'On') == 'On';
-+    final Widget content = switch (widget.id) {
-+      'clock' => _ClockFace(
-+        now: now,
-+        style: _style,
-+        accent: accent,
-+        format: _option(widget.prefs, widget.id, 'format', 'System'),
-+      ),
-+      'date' => Text(
-+        switch (_style) {
-+          'Day tile' => DateFormat('EEE · d').format(now),
-+          'ISO' => DateFormat('yyyy-MM-dd').format(now),
-+          'Week number' =>
-+            'Week ' +
-+                ((DateTime.utc(
-+                              now.year,
-+                              now.month,
-+                              now.day,
-+                            ).difference(DateTime.utc(now.year)).inDays ~/
-+                            7) +
-+                        1)
-+                    .toString(),
-+          _ => DateFormat.yMMMMEEEEd().format(now),
-+        },
-+        maxLines: 2,
-+        overflow: TextOverflow.ellipsis,
-+        style: TextStyle(
-+          color: accent,
-+          fontSize: _style == 'Day tile' ? 25 : 16,
-+        ),
-+      ),
-+      'weather' =>
-+        _forecast == null
-+            ? Text(_weather, maxLines: 3, overflow: TextOverflow.ellipsis)
-+            : _ForecastCard(
-+                data: _forecast!,
-+                place: _place,
-+                units: _units,
-+                cached: _cached,
-+                animate:
-+                    _option(widget.prefs, widget.id, 'animation', 'On') !=
-+                    'Off',
-+                style: _style,
-+                accent: accent,
++    final Widget content = _isInstalledWidget(widget.id)
++        ? Expanded(
++            child: AndroidView(
++              viewType: 'arc-installed-widget',
++              creationParams: _installedId(widget.id),
++              creationParamsCodec: const StandardMessageCodec(),
++            ),
++          )
++        : switch (widget.id) {
++            'clock' => _ClockFace(
++              now: now,
++              style: _style,
++              accent: accent,
++              format: _option(widget.prefs, widget.id, 'format', 'System'),
++            ),
++            'date' => Text(
++              switch (_style) {
++                'Day tile' => DateFormat('EEE · d').format(now),
++                'ISO' => DateFormat('yyyy-MM-dd').format(now),
++                'Week number' =>
++                  'Week ' +
++                      ((DateTime.utc(
++                                    now.year,
++                                    now.month,
++                                    now.day,
++                                  ).difference(DateTime.utc(now.year)).inDays ~/
++                                  7) +
++                              1)
++                          .toString(),
++                _ => DateFormat.yMMMMEEEEd().format(now),
++              },
++              maxLines: 2,
++              overflow: TextOverflow.ellipsis,
++              style: TextStyle(
++                color: accent,
++                fontSize: _style == 'Day tile' ? 25 : 16,
 +              ),
-+      'music' => _musicContent(accent),
-+      'photos' => _photoContent(),
-+      _ => _metrics(accent),
-+    };
++            ),
++            'weather' =>
++              _forecast == null
++                  ? Text(_weather, maxLines: 3, overflow: TextOverflow.ellipsis)
++                  : _ForecastCard(
++                      data: _forecast!,
++                      place: _place,
++                      units: _units,
++                      cached: _cached,
++                      animate:
++                          _option(widget.prefs, widget.id, 'animation', 'On') !=
++                          'Off',
++                      style: _style,
++                      accent: accent,
++                    ),
++            'music' => _musicContent(accent),
++            'photos' => _photoContent(),
++            _ => _metrics(accent),
++          };
 +    return Focus(
 +      focusNode: _cardFocus,
 +      onKeyEvent: _handleKey,
@@ -5082,6 +5945,7 @@ index 0000000..39871e0
 +                child: LayoutBuilder(
 +                  builder: (context, bounds) {
 +                    final natural =
++                        _isInstalledWidget(widget.id) ||
 +                        widget.id == 'photos' ||
 +                        (widget.id == 'music' && _showSearch);
 +                    Widget column = Column(
@@ -5153,10 +6017,14 @@ index 0000000..39871e0
 +  }
 +}
 diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index 358c130..4252d08 100644
+index 358c130..80e06bf 100644
 --- a/android/app/src/main/AndroidManifest.xml
 +++ b/android/app/src/main/AndroidManifest.xml
-@@ -42,8 +42,11 @@
+@@ -39,11 +39,15 @@
+     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+     <uses-permission android:name="android.permission.INTERNET" />
++    <uses-permission android:name="android.permission.BIND_APPWIDGET" />
  
      <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
      <uses-permission android:name="android.permission.WRITE_SETTINGS" />
@@ -5168,7 +6036,7 @@ index 358c130..4252d08 100644
          <intent>
              <action android:name="android.intent.action.MAIN" />
          </intent>
-@@ -63,7 +66,7 @@
+@@ -63,7 +67,7 @@
          android:banner="@drawable/banner"
          android:fullBackupContent="true"
          android:icon="@mipmap/ic_launcher"
@@ -5177,7 +6045,7 @@ index 358c130..4252d08 100644
          android:requestLegacyExternalStorage="true"
          android:usesCleartextTraffic="true">
          <!--
-@@ -98,6 +101,11 @@
+@@ -98,6 +102,11 @@
              </intent-filter>
          </activity>
  
@@ -5190,32 +6058,59 @@ index 358c130..4252d08 100644
              android:name=".ClockScreensaverService"
              android:exported="true"
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-index a3c4198..b9f0b0a 100644
+index a3c4198..06cf193 100644
 --- a/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
 +++ b/android/app/src/main/java/com/leanbitlab/ltvL/MainActivity.java
-@@ -164,6 +164,7 @@ public class MainActivity extends FlutterActivity {
+@@ -164,14 +164,30 @@ public class MainActivity extends FlutterActivity {
  
      @Override
      protected void onDestroy() {
++        if (installedWidgets != null) installedWidgets.close();
 +        if (widgetStream != null) widgetStream.close();
          imageExecutor.shutdown();
          unregisterReceiver(clockChangeReceiver);
          super.onDestroy();
-@@ -172,6 +173,7 @@ public class MainActivity extends FlutterActivity {
+     }
+ 
++    private InstalledWidgetHost installedWidgets;
++    @Override protected void onStart() {
++        super.onStart();
++        if(installedWidgets!=null) installedWidgets.start();
++    }
++    @Override protected void onStop() {
++        if(installedWidgets!=null) installedWidgets.stop();
++        super.onStop();
++    }
++
      @Override
      public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
          super.configureFlutterEngine(flutterEngine);
++        installedWidgets=new InstalledWidgetHost(this);
++        flutterEngine.getPlatformViewsController().getRegistry()
++                .registerViewFactory("arc-installed-widget",installedWidgets);
 +        themedBanners = new ThemedAppBanner(getApplicationContext());
  
          BinaryMessenger messenger = flutterEngine.getDartExecutor().getBinaryMessenger();
  
-@@ -201,6 +203,32 @@ public class MainActivity extends FlutterActivity {
+@@ -201,6 +217,44 @@ public class MainActivity extends FlutterActivity {
                  case "applicationExists" -> result.success(applicationExists(call.arguments()));
                  case "launchActivityFromAction" -> result.success(launchActivityFromAction(call.arguments()));
                  case "launchApp" -> result.success(launchApp(call.arguments()));
 +                case "customizeIcon" -> result.success(tryStartActivity(
 +                        new Intent(this, IconMatchActivity.class)
 +                                .putExtra(IconMatchActivity.EXTRA_PACKAGE, (String) call.arguments())));
++                case "arcInstalledWidgetProviders" -> result.success(installedWidgets.providers());
++                case "arcAddInstalledWidget" -> installedWidgets.add(call.arguments(),result);
++                case "arcRemoveInstalledWidget" -> {
++                    installedWidgets.remove((Integer)call.arguments());
++                    result.success(null);
++                }
++                case "arcRotationImages" -> imageExecutor.execute(() -> {
++                    var images = localRotationImages();
++                    runOnUiThread(() -> result.success(images));
++                });
++                case "arcReadRotationImage" -> loadImageInBackground(result,
++                        () -> readRotationImage(call.arguments()));
 +                case "arcWidgetStats" -> result.success(widgetStats());
 +                case "arcWidgetStream" -> {
 +                    if (widgetStream == null) widgetStream = new WidgetStream(this);
@@ -5242,7 +6137,7 @@ index a3c4198..b9f0b0a 100644
                  case "openSettings" -> result.success(openSettings());
                  case "installApk" -> result.success(installApk(call.arguments()));
                  case "getPrimaryAbi" -> result.success(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : null);
-@@ -481,11 +509,16 @@ public class MainActivity extends FlutterActivity {
+@@ -481,11 +535,16 @@ public class MainActivity extends FlutterActivity {
          return map;
      }
  
@@ -5259,10 +6154,11 @@ index a3c4198..b9f0b0a 100644
              ApplicationInfo info = packageManager.getApplicationInfo(packageName, 0);
              // Many TV apps (e.g. Free TV, S0undTV) declare android:banner on their leanback activity
              // only; getActivityBanner falls back to the application banner when the activity has none.
-@@ -675,6 +708,13 @@ public class MainActivity extends FlutterActivity {
+@@ -675,6 +734,14 @@ public class MainActivity extends FlutterActivity {
  
      @Override
      protected void onActivityResult(int requestCode, int resultCode, Intent data) {
++        if(installedWidgets!=null && installedWidgets.onActivityResult(requestCode,resultCode)) return;
 +        if (requestCode == ARC_WIDGET_PHOTOS && pendingWidgetPhotos != null) {
 +            var result = pendingWidgetPhotos;
 +            pendingWidgetPhotos = null;
@@ -5273,7 +6169,7 @@ index a3c4198..b9f0b0a 100644
          if (requestCode == REQUEST_CODE_FILE_EXPLORER && pendingFileExplorerResult != null) {
              String uri = resultCode == RESULT_OK && data != null && data.getData() != null
                      ? data.getData().toString()
-@@ -686,6 +726,141 @@ public class MainActivity extends FlutterActivity {
+@@ -686,6 +753,144 @@ public class MainActivity extends FlutterActivity {
          super.onActivityResult(requestCode, resultCode, data);
      }
  
@@ -5373,7 +6269,10 @@ index a3c4198..b9f0b0a 100644
 +    }
 +
 +    private Bitmap decodeWidgetPhoto(Uri uri) throws IOException {
-+        final int edge = 1600;
++        return decodeWidgetPhoto(uri,1600);
++    }
++
++    private Bitmap decodeWidgetPhoto(Uri uri, int edge) throws IOException {
 +        if (Build.VERSION.SDK_INT >= 28) {
 +            return android.graphics.ImageDecoder.decodeBitmap(
 +                    android.graphics.ImageDecoder.createSource(getContentResolver(), uri),
@@ -5415,6 +6314,46 @@ index a3c4198..b9f0b0a 100644
      /**
       * Lists installed Projectivy wallpaper provider plugins (e.g. Aerial Views)
       * so they can be used as a wallpaper source. The plugin contract:
+@@ -1560,6 +1765,39 @@ public class MainActivity extends FlutterActivity {
+         ActivityCompat.requestPermissions(this, permissions, MEDIA_PERMISSION_REQUEST_CODE);
+     }
+ 
++    private List<String> localRotationImages() {
++        var indexed = new java.util.TreeMap<String, String>();
++        for(var image:getMediaStoreImages()) {
++            if(image.get("path") instanceof String path && path.contains("/Pictures/Arc-TV-Dark/")) {
++                indexed.put(path,(String)image.get("uri"));
++            }
++        }
++        if(!indexed.isEmpty()) return new ArrayList<>(indexed.values());
++        var userFolder=new File(android.os.Environment.getExternalStoragePublicDirectory(
++                android.os.Environment.DIRECTORY_PICTURES),"Arc-TV-Dark");
++        for(var folder:java.util.Arrays.asList(userFolder,new File("/system/etc/tv-apks/arc-wallpapers"))) {
++            var files=folder.listFiles(file -> file.isFile() && file.canRead()
++                    && file.getName().toLowerCase(java.util.Locale.ROOT).matches(".*\\.(jpg|jpeg|png|webp)"));
++            if(files==null || files.length==0) continue;
++            java.util.Arrays.sort(files);
++            var paths=new ArrayList<String>();
++            for(var file:files) paths.add(Uri.fromFile(file).toString());
++            return paths;
++        }
++        return new ArrayList<>();
++    }
++
++    private byte[] readRotationImage(String url) throws IOException {
++        var uri=Uri.parse(url);
++        var picture=decodeWidgetPhoto(uri,3840);
++        if(picture==null) return null;
++        try(var bytes=new ByteArrayOutputStream()) {
++            return picture.compress(Bitmap.CompressFormat.JPEG,91,bytes)?bytes.toByteArray():null;
++        } finally {
++            picture.recycle();
++        }
++    }
++
+     private List<Map<String, Object>> getMediaStoreImages() {
+         List<Map<String, Object>> images = new ArrayList<>();
+         String[] projection = {
 diff --git a/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java b/android/app/src/main/java/com/leanbitlab/ltvL/WidgetStream.java
 new file mode 100644
 index 0000000..0fc3c98

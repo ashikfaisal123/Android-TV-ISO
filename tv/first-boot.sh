@@ -252,9 +252,8 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         printf '%s\n' "$resumed"
         launch_dir="/data/user/$user/local.minipc.arc/app_flutter"
         for _ in $(seq 1 18); do
-            if [ "$(getprop init.svc.tv_arc_wallpaper)" = running ] &&
-               [ -s "$launch_dir/wallpaper" ] && [ -s "$launch_dir/.tv-last-auto-wallpaper" ]; then
-                echo "TVTEST Arc wallpaper rotation service active"
+            if [ -s "$launch_dir/wallpaper_rotation" ]; then
+                echo "TVTEST Arc wallpaper rotation image ready"
                 break
             fi
             sleep 3

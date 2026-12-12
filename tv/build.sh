@@ -21,7 +21,6 @@ sudo install -m 0644 "$profile/arc-tv.apk" "$target/arc-tv.apk"
 sudo install -m 0644 "$profile/arc-icon-match-shortcut.apk" "$target/arc-icon-match-shortcut.apk"
 sudo install -d -m 0755 "$target/arc-wallpapers"
 sudo install -m 0644 "$profile"/wallpapers/*.jpg "$target/arc-wallpapers/"
-sudo install -m 0644 "$profile/arc-wallpaper.sh" "$target/arc-wallpaper.sh"
 sudo install -m 0644 "$profile/install-grub.sh" "$target/install-grub.sh"
 sudo install -m 0644 "$profile/seed-arc-banners.sh" "$target/seed-arc-banners.sh"
 sudo install -d -m 0755 "$target/grub-theme" "$target/arc-banners"
@@ -79,11 +78,10 @@ sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
 printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null
-sudo install -m 0644 "$profile/arc-wallpaper.rc" "$mountdir/system/etc/init/arc-wallpaper.rc"
 test -s "$mountdir/system/etc/init/tv-setup.rc"
 (
     cd "$mountdir"
-    find system/etc/tv-apks system/etc/init/tv-setup.rc system/etc/init/arc-wallpaper.rc -print | while read -r entry; do
+    find system/etc/tv-apks system/etc/init/tv-setup.rc -print | while read -r entry; do
         printf 'ea_set /%s security.selinux "u:object_r:system_file:s0"\n' "$entry"
     done
     for overlay in TvFullscreen TvHideNavigation TvBootOwner; do
