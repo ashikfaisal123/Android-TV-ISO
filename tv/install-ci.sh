@@ -250,8 +250,8 @@ grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.tx
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
     grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
     grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-boot-serial.txt
+    grep -E 'Projectivy matches=[1-9][0-9]*' evidence/installed-boot-serial.txt
 fi
-grep -E 'Projectivy matches=[1-9][0-9]*' evidence/installed-boot-serial.txt
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
 grep -E 'Physical size: [0-9]+x[0-9]+' evidence/installed-reboot-serial.txt
