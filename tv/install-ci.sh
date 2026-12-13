@@ -216,7 +216,7 @@ grep -Fx 'set timeout=15' work/installed-grub.cfg
 grep -E '^submenu "More boot options" --class arc-more --hotkey=m ' work/installed-grub.cfg
 grep -E 'linux[[:space:]].*pc.src=AndroidTV .*pc.id=' work/installed-grub.cfg
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
-    grep -Fx 'TVINSTALL_DUAL_BOOT_OK' evidence/install-serial.txt
+    tr -d '\r' < evidence/install-serial.txt | grep -Fx 'TVINSTALL_DUAL_BOOT_OK'
     grep -E '^menuentry "Android TV \(Unrooted\)" .*--id lineage-[0-9a-f]{16}' work/installed-grub.cfg
     grep -E 'linux[[:space:]].*androidboot.selinux=enforcing .*pc.src=AndroidTV-Unrooted .*pc.id=' work/installed-grub.cfg
     mdir -i "$esp" ::/EFI/LineageOS/arc-tv/theme/theme-dual.txt
