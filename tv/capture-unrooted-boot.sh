@@ -53,3 +53,8 @@ PY
 wait "$wrapper"
 grep -E 'Kernel command line:.*androidboot.selinux=enforcing .*pc.src=AndroidTV-Unrooted ' evidence/unrooted-serial.txt
 if grep -q 'Kernel panic - not syncing' evidence/unrooted-serial.txt; then exit 1; fi
+
+if grep -Eq 'avc:.*denied.*name="odm_seapp_contexts".*scontext=u:r:zygote:' evidence/unrooted-serial.txt; then
+    echo 'Unrooted Zygote cannot load ODM app contexts under SELinux enforcing' >&2
+    exit 1
+fi

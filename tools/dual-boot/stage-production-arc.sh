@@ -27,6 +27,11 @@ PcAdBlock/daemon/sepolicy/private/pc_adblock.te pc_adblock_apply
 PcNetwork/sepolicy/private/pc_netctl.te pc_netctl
 POLICY
 
+# PC images embed ODM below system/vendor. Preserve the same types used for
+# standalone ODM so Zygote can load its app contexts under enforcing policy.
+contexts="$tree/system/sepolicy/private/file_contexts"
+sed -i 's@^/(odm|vendor/odm)/etc/selinux/odm_@/(odm|vendor/odm|system/vendor/odm)/etc/selinux/odm_@' "$contexts"
+grep -Fq '/(odm|vendor/odm|system/vendor/odm)/etc/selinux/odm_seapp_contexts' "$contexts"
 install -d "$staged"/{arc-banners,arc-wallpapers,overlays}
 install -m 0644 "$profile/arc-tv.apk" "$profile/arc-icon-match-shortcut.apk" "$staged/"
 install -m 0644 "$profile"/arc-banners/*.png "$staged/arc-banners/"
