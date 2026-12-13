@@ -26,7 +26,6 @@ END {
     print "        export theme"
     print "    fi"
     print "    menuentry \"Original text boot menu\" {"
-    print "        terminal_output console"
     print "        unset theme"
     print "        configfile $prefix/grub.cfg.before-arc-theme"
     print "    }"
