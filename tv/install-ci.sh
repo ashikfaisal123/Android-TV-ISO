@@ -103,12 +103,12 @@ with socket.socket(socket.AF_UNIX) as monitor:
     monitor.settimeout(5)
     monitor.connect("work/rooted-home.sock")
     monitor.sendall(f"screendump {path}\n".encode())
-for _ in range(20):
-    if path.is_file() and path.stat().st_size > 4096:
-        break
-    time.sleep(0.25)
-else:
-    raise SystemExit("Rooted Arc Home screenshot was not recorded")
+    for _ in range(20):
+        if path.is_file() and path.stat().st_size > 4096:
+            break
+        time.sleep(0.25)
+    else:
+        raise SystemExit("Rooted Arc Home screenshot was not recorded")
 PY
         fi
         for _ in {1..45}; do
