@@ -80,15 +80,25 @@ hal_client_domain(hal_graphics_composer_default, hal_graphics_allocator)
 allow hal_graphics_composer_default self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
 COMPOSER
 graphics_genfs="$tree/system/sepolicy/private/genfs_contexts"
-drm_class='genfscon sysfs /class/drm u:object_r:sysfs_gpu:s0'
-if ! grep -Eq '^genfscon[[:space:]]+sysfs[[:space:]]+/class/drm[[:space:]]' "$graphics_genfs"; then
-    printf '\n%s\n' "$drm_class" >> "$graphics_genfs"
-fi
+# libdrm reads PCI identity through sysfs for the reference QEMU and Intel GPUs.
+# Label the identity files only, leaving PCI configuration space restricted.
+for path in /class/drm /class/backlight \
+    /devices/pci0000:00/0000:00:0{1,2}.0/{uevent,vendor,device,subsystem_vendor,subsystem_device,revision}; do
+    gpu_genfs="genfscon sysfs $path u:object_r:sysfs_gpu:s0"
+    if ! grep -Fxq "$gpu_genfs" "$graphics_genfs"; then
+        printf '\n%s\n' "$gpu_genfs" >> "$graphics_genfs"
+    fi
+done
 allocator_policy="$tree/system/sepolicy/vendor/hal_graphics_allocator_default.te"
-allocator_rule='gpu_sphal_use(hal_graphics_allocator_default)'
-if ! grep -Fxq "$allocator_rule" "$allocator_policy"; then
-    printf '\n%s\n' "$allocator_rule" >> "$allocator_policy"
-fi
+while IFS= read -r allocator_rule; do
+    if ! grep -Fxq "$allocator_rule" "$allocator_policy"; then
+        printf '\n%s\n' "$allocator_rule" >> "$allocator_policy"
+    fi
+done <<'ALLOCATOR'
+gpu_sphal_use(hal_graphics_allocator_default)
+allow hal_graphics_allocator_default graphics_device:chr_file getattr;
+ALLOCATOR
+
 install -d "$staged"/{arc-banners,arc-wallpapers,overlays}
 install -m 0644 "$profile/arc-tv.apk" "$profile/arc-icon-match-shortcut.apk" "$staged/"
 install -m 0644 "$profile"/arc-banners/*.png "$staged/arc-banners/"
