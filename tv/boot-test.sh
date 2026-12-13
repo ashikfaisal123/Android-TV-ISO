@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 iso=Android-TV-Intel-Installer.iso
+if [[ -s work/Arc-TV-Remote-Back-Update.tar ]]; then
+    maintenance=$(mktemp -d)
+    trap 'rm -f -- "$maintenance"/Arc-TV-Remote-Back-Update.{tar,sha256} "$maintenance"/Arc-TV-Maintenance-Certificate.der; rmdir "$maintenance"' EXIT
+    xorriso -osirrox on -indev "$iso" -extract /arc-maintenance "$maintenance"
+    cmp work/Arc-TV-Remote-Back-Update.sha256 "$maintenance/Arc-TV-Remote-Back-Update.sha256"
+    (cd "$maintenance"; sha256sum -c Arc-TV-Remote-Back-Update.sha256) |
+        tee evidence/maintenance-iso-checksums.txt
+fi
 for mode in bios uefi; do
     fw=()
     if [[ "$mode" == uefi ]]; then
