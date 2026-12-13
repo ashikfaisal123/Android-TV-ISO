@@ -32,6 +32,33 @@ POLICY
 contexts="$tree/system/sepolicy/private/file_contexts"
 sed -i 's@^/(odm|vendor/odm)/etc/selinux/odm_@/(odm|vendor/odm|system/vendor/odm)/etc/selinux/odm_@' "$contexts"
 grep -Fq '/(odm|vendor/odm|system/vendor/odm)/etc/selinux/odm_seapp_contexts' "$contexts"
+
+# Label the vendor libui dependency of the process-local Mesa EGL driver and
+# register only the software Gatekeeper and external-camera service instances.
+vendor_policy="$tree/device/pc/pc_x86_64/sepolicy/vendor"
+graphics_context='/(vendor|system/vendor)/lib(64)?/libui\.so u:object_r:same_process_hal_file:s0'
+if ! grep -Fxq "$graphics_context" "$vendor_policy/file_contexts"; then
+    printf '\n%s\n' "$graphics_context" >> "$vendor_policy/file_contexts"
+fi
+while IFS= read -r service_context; do
+    if ! grep -Fxq "$service_context" "$vendor_policy/service_contexts"; then
+        printf '%s\n' "$service_context" >> "$vendor_policy/service_contexts"
+    fi
+done <<'SERVICES'
+android.hardware.security.sharedsecret.ISharedSecret/gatekeeper u:object_r:pc_gatekeeper_sharedsecret_service:s0
+android.hardware.camera.provider.ICameraProvider/external/0 u:object_r:hal_camera_service:s0
+SERVICES
+gatekeeper_policy="$tree/system/sepolicy/vendor/hal_gatekeeper_default.te"
+if ! grep -Fq 'type pc_gatekeeper_sharedsecret_service,' "$gatekeeper_policy"; then
+    cat >> "$gatekeeper_policy" <<'GATEKEEPER'
+
+type pc_gatekeeper_sharedsecret_service, protected_service, hal_service_type, service_manager_type;
+add_service(hal_gatekeeper_default, pc_gatekeeper_sharedsecret_service)
+allow keystore pc_gatekeeper_sharedsecret_service:service_manager find;
+binder_call(keystore, hal_gatekeeper_default)
+GATEKEEPER
+fi
+
 install -d "$staged"/{arc-banners,arc-wallpapers,overlays}
 install -m 0644 "$profile/arc-tv.apk" "$profile/arc-icon-match-shortcut.apk" "$staged/"
 install -m 0644 "$profile"/arc-banners/*.png "$staged/arc-banners/"

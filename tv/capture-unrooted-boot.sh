@@ -58,3 +58,11 @@ if grep -Eq 'avc:.*denied.*name="odm_seapp_contexts".*scontext=u:r:zygote:' evid
     echo 'Unrooted Zygote cannot load ODM app contexts under SELinux enforcing' >&2
     exit 1
 fi
+if grep -Eq 'avc:.*denied.*name="libui.so".*scontext=u:r:surfaceflinger:' evidence/unrooted-serial.txt; then
+    echo 'Unrooted SurfaceFlinger cannot load the Mesa EGL graphics dependency' >&2
+    exit 1
+fi
+if grep -Eq 'avc:.*denied.*ISharedSecret/gatekeeper.*scontext=u:r:hal_gatekeeper_default:' evidence/unrooted-serial.txt; then
+    echo 'Unrooted software Gatekeeper cannot register its shared-secret service' >&2
+    exit 1
+fi
