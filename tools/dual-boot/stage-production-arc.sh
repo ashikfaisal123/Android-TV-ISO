@@ -75,9 +75,15 @@ while IFS= read -r composer_rule; do
         printf '\n%s\n' "$composer_rule" >> "$composer_policy"
     fi
 done <<'COMPOSER'
-allow hal_graphics_composer_default gpu_device:dir r_dir_perms;
+gpu_sphal_use(hal_graphics_composer_default)
+hal_client_domain(hal_graphics_composer_default, hal_graphics_allocator)
 allow hal_graphics_composer_default self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
 COMPOSER
+graphics_genfs="$tree/system/sepolicy/private/genfs_contexts"
+drm_class='genfscon sysfs /class/drm u:object_r:sysfs_gpu:s0'
+if ! grep -Eq '^genfscon[[:space:]]+sysfs[[:space:]]+/class/drm[[:space:]]' "$graphics_genfs"; then
+    printf '\n%s\n' "$drm_class" >> "$graphics_genfs"
+fi
 allocator_policy="$tree/system/sepolicy/vendor/hal_graphics_allocator_default.te"
 allocator_rule='gpu_sphal_use(hal_graphics_allocator_default)'
 if ! grep -Fxq "$allocator_rule" "$allocator_policy"; then
