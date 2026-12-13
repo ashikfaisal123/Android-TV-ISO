@@ -10,7 +10,7 @@ The physical boot was Android 17 on x86-64, `userdebug/test-keys`, from the `And
 
 | Feature | Build input and verification |
 |---|---|
-| Arc workspace and widgets | Signed Arc 4160 includes configurable built-in widgets, D-pad placement, installed-app widgets, fullscreen photo slideshows, hourly weather, and audio-only streaming. The physical test covered installed-widget add, restart and removal. |
+| Arc workspace and widgets | The physical rooted baseline used signed Arc 4160. The current shared candidate carries compatible signed successor Arc 4162 with configurable built-in widgets, pointer/D-pad placement, installed-app widgets, fullscreen photo slideshows, hourly weather, audio-only streaming, and wallpaper-derived widget accents. The physical test covered installed-widget add, restart and removal only on Arc 4160; Arc 4162 hardware parity is pending. |
 | Wallpaper | Arc rotates the bundled dark library in order or shuffle. Physical testing observed consecutive 10-second changes and on-screen updates. Candidate CI checks that Arc produces a rotated image during first boot and after reboot. |
 | Icons | Arcticons and the derived starter banners are staged. Arc Icon Match is bundled with its signature-protected apply shortcut. The 44 user-specific banner assignments are local evidence and are outside the public seed profile. |
 | Boot and display | Current candidate inputs include the graphical GRUB menu, 15-second default, original recovery, immersive overlays, key mappings and owner-boot overlay. Physical HDMI 4K, HDR and remote navigation on a clean dual installation are pending. |
@@ -62,4 +62,10 @@ Descendants through `ac744fcc805cdd000d6a43d96b6266fe8d5ef5d6` add a three-entry
 This is harness and fixture progress, not a dual-mode boot result. The active candidate workflow still labels and builds a single hybrid test ISO and does not set `TV_UNROOTED_PAYLOAD` or `TV_EXPECT_DUAL_BOOT=1`; consequently the new unrooted boot and visual-comparison paths are not exercised by the current runs. Runs 49035148424, 49035285147, 49035402191 and 49036032710 subsequently completed successfully: each built the single hybrid test ISO, passed firmware launch, installed it in a VM, completed two ISO-detached boots, and uploaded its intermediate ISO. The workflow supplied neither `TV_UNROOTED_PAYLOAD` nor `TV_EXPECT_DUAL_BOOT=1`, so none exercised the unrooted boot or visual-comparison path. Do not count these passes or their artifacts as dual-mode evidence.
 
 There is still no production Android 17 unrooted payload, no verified unrooted ordinary-app/ADB root result, no separate-data persistence result, and no physical Lenovo or AK47Sports result from these changes.
+
+## CI checkpoint: Arc 4162 and cursor-mode Back
+
+At descendant `35573b6d9f611d3d405c7fbbe60a16f07916aa8e`, the shared candidate updates Arc Home to signed version code 4162 (APK SHA-256 `346592a598bf9da6199f53aafee9b29e3c6c8be1dbe947b3852a9465bdd42da7`). The changes add pointer selection for Home widgets and derive widget accents from the active wallpaper. The production staging path now applies a narrowly scoped Android input-reader patch for USB receiver VID `2420`, PID `0130`, converting its cursor-mode secondary button to Android Back. The rooted permissive payload stages a separate boot-time keymap helper for the same receiver; neither mechanism is installed into the opposite security mode.
+
+Layout run 49072855508 passed all fixture, preflight, checksum/rollback and production device-tree patch checks after these changes. Candidate runs 49072855539 and 49073571972 were still executing their single-payload VM workflow when checked. No run has yet verified Arc 4162, the signature-protected Arc shortcut permission, pointer behavior, receiver Back behavior, or visual parity on the production unrooted payload or Lenovo hardware.
 
