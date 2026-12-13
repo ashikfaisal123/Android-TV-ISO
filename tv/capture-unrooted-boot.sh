@@ -30,8 +30,8 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -machine q3
     -monitor unix:work/unrooted.sock,server=on,wait=off > evidence/unrooted-qemu.txt 2>&1 &
 wrapper=$!
 python3 - <<'PY'
-from pathlib import Path
 import socket
+import subprocess
 import time
 
 monitor = socket.socket(socket.AF_UNIX)
@@ -46,14 +46,8 @@ else:
 with monitor:
     for seconds in (45, 75, 120):
         time.sleep(seconds)
-        path = Path("evidence", f"unrooted-{seconds}s.ppm").resolve()
-        monitor.sendall(f"screendump {path}\n".encode())
-        for _ in range(20):
-            if path.is_file() and path.stat().st_size > 4096:
-                break
-            time.sleep(0.5)
-        else:
-            raise SystemExit("Unrooted display capture was not created")
+        subprocess.run(["python3", "tv/capture-vm-display.py", "work/unrooted-guest.pid",
+                        f"evidence/unrooted-{seconds}s.ppm"], check=True)
     monitor.sendall(b"quit\n")
 PY
 wait "$wrapper"
