@@ -70,3 +70,8 @@ if grep -Eq 'avc:.*denied.*name="dri".*scontext=u:r:surfaceflinger:.*tcontext=u:
     echo 'Unrooted SurfaceFlinger cannot enumerate DRM devices under enforcing policy' >&2
     exit 1
 fi
+screen_text=$(tesseract evidence/unrooted-120s.ppm stdout --psm 11 2>/dev/null)
+if grep -Eiq 'Preparing the system|The first start takes a few minutes' <<< "$screen_text"; then
+    echo 'Unrooted Android did not leave the first-start screen in the VM' >&2
+    exit 1
+fi

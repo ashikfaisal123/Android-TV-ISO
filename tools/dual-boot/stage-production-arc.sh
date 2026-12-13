@@ -70,10 +70,14 @@ fi
 
 # The PC composer enumerates DRM devices and the allocator uses render nodes.
 composer_policy="$tree/system/sepolicy/vendor/hal_graphics_composer_default.te"
-composer_rule='allow hal_graphics_composer_default gpu_device:dir r_dir_perms;'
-if ! grep -Fxq "$composer_rule" "$composer_policy"; then
-    printf '\n%s\n' "$composer_rule" >> "$composer_policy"
-fi
+while IFS= read -r composer_rule; do
+    if ! grep -Fxq "$composer_rule" "$composer_policy"; then
+        printf '\n%s\n' "$composer_rule" >> "$composer_policy"
+    fi
+done <<'COMPOSER'
+allow hal_graphics_composer_default gpu_device:dir r_dir_perms;
+allow hal_graphics_composer_default self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
+COMPOSER
 allocator_policy="$tree/system/sepolicy/vendor/hal_graphics_allocator_default.te"
 allocator_rule='gpu_sphal_use(hal_graphics_allocator_default)'
 if ! grep -Fxq "$allocator_rule" "$allocator_policy"; then
