@@ -90,6 +90,10 @@ done < ../tv/wallpapers.tsv
 python3 ../tv/monet-theme.py > monet-theme.pb
 sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
+cc -static -O2 -Wall -Wextra -Werror "$profile/arc-remote-back.c" -o arc-remote-back
+sudo install -m 0755 arc-remote-back "$target/arc-remote-back"
+sudo install -m 0644 "$profile/arc-remote-back.sh" "$target/arc-remote-back.sh"
+sudo install -m 0644 "$profile/arc-remote-back.rc" "$mountdir/system/etc/init/arc-remote-back.rc"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
 if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
     bash ../tv/stage-unrooted-payload.sh "$TV_UNROOTED_PAYLOAD" "$profile" "$target/dual-boot" |
@@ -99,7 +103,7 @@ printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:
 test -s "$mountdir/system/etc/init/tv-setup.rc"
 (
     cd "$mountdir"
-    find system/etc/tv-apks system/etc/init/tv-setup.rc -print | while read -r entry; do
+    find system/etc/tv-apks system/etc/init/tv-setup.rc system/etc/init/arc-remote-back.rc -print | while read -r entry; do
         printf 'ea_set /%s security.selinux "u:object_r:system_file:s0"\n' "$entry"
     done
     for overlay in TvFullscreen TvHideNavigation TvBootOwner; do
