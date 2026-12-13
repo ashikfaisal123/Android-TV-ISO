@@ -51,7 +51,7 @@ run_guest() {
         rm -f work/rooted-home.sock
         set -- "$@" -monitor unix:work/rooted-home.sock,server=on,wait=off
     fi
-    rm -f work/install-guest.pid
+    rm -f work/install-guest.pid "$serial"
     LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
         -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
         -device qemu-xhci -device usb-kbd -device usb-tablet -nic none \
