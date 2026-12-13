@@ -15,7 +15,9 @@ trap 'kill "$(cat work/grub-test.pid)" 2>/dev/null || true' EXIT
 python3 - <<'PY'
 import os
 import pathlib
+import re
 import socket
+import subprocess
 import time
 
 def screenshot(label):
@@ -75,5 +77,22 @@ with socket.socket(socket.AF_UNIX) as monitor:
     else:
         raise SystemExit("Keyboard navigation did not open the installed recovery submenu")
     print("Keyboard navigation opened the installed graphical recovery submenu", flush=True)
+    if os.environ.get("TV_EXPECT_DUAL_BOOT") == "1":
+        # The first recovery entry loads the preserved, firmware-compatible text menu.
+        monitor.sendall(b"sendkey ret\n")
+        for _ in range(8):
+            time.sleep(0.4)
+            frame = screenshot("original-text-menu")
+            if not frame[2] or matches_band(frame, -117, (161, 231, 226), 200):
+                continue
+            text_menu = subprocess.run(
+                ["tesseract", "evidence/installed-grub-original-text-menu.ppm", "stdout", "--psm", "6"],
+                capture_output=True, text=True, check=True,
+            ).stdout
+            if re.search(r"gnu\s*grub|lineage\s*os|android\s*tv", text_menu, re.I):
+                print("The preserved original text boot menu opened from recovery", flush=True)
+                break
+        else:
+            raise SystemExit("The original text boot menu did not open from recovery")
     monitor.sendall(b"quit\n")
 PY
