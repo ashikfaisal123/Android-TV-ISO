@@ -13,6 +13,20 @@ if ! git -C "$tree/frameworks/native" apply --reverse --check "$remote_patch" 2>
     git -C "$tree/frameworks/native" apply "$remote_patch"
 fi
 
+# The upstream PC services carry debug permissive domains. Production must
+# compile and run those domains under enforcing policy.
+while read -r file domain; do
+    policy="$tree/packages/apps/$file"
+    sed -i "/^permissive $domain;$/c\\userdebug_or_eng(\`permissive $domain;')" "$policy"
+    grep -Fxq "userdebug_or_eng(\`permissive $domain;')" "$policy"
+done <<'POLICY'
+PcInstaller/installd/sepolicy/private/pc_installd.te pc_installd
+PcTerminal/containerd/sepolicy/private/pc_containerd.te pc_containerd
+PcDisks/daemon/sepolicy/private/pc_disksd.te pc_disksd
+PcAdBlock/daemon/sepolicy/private/pc_adblock.te pc_adblock_apply
+PcNetwork/sepolicy/private/pc_netctl.te pc_netctl
+POLICY
+
 install -d "$staged"/{arc-banners,arc-wallpapers,overlays}
 install -m 0644 "$profile/arc-tv.apk" "$profile/arc-icon-match-shortcut.apk" "$staged/"
 install -m 0644 "$profile"/arc-banners/*.png "$staged/arc-banners/"
