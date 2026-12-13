@@ -8,6 +8,10 @@ product="$tree/device/pc/pc_x86_64/lineage_pc_x86_64.mk"
 staged="$tree/vendor/pc-tv-arc"
 include='$(call inherit-product, vendor/pc-tv-arc/arc-tv.mk)'
 test -f "$product"
+remote_patch="$repo/tools/dual-boot/arc-remote-cursor-back.patch"
+if ! git -C "$tree/frameworks/native" apply --reverse --check "$remote_patch" 2>/dev/null; then
+    git -C "$tree/frameworks/native" apply "$remote_patch"
+fi
 
 install -d "$staged"/{arc-banners,arc-wallpapers,overlays}
 install -m 0644 "$profile/arc-tv.apk" "$profile/arc-icon-match-shortcut.apk" "$staged/"
