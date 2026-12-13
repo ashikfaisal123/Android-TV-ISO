@@ -1,0 +1,16 @@
+--- a/services/inputflinger/reader/mapper/CursorInputMapper.cpp
++++ b/services/inputflinger/reader/mapper/CursorInputMapper.cpp
+@@ -268,6 +268,13 @@
+ 
+     int32_t lastButtonState = mButtonState;
+     int32_t currentButtonState = mCursorButtonAccumulator.getButtonState();
++    // This air remote reports Back as a right button while its cursor is enabled.
++    const auto& identifier = getDeviceContext().getDeviceIdentifier();
++    if (identifier.vendor == 0x2420 && identifier.product == 0x0130 &&
++        (currentButtonState & AMOTION_EVENT_BUTTON_SECONDARY)) {
++        currentButtonState &= ~AMOTION_EVENT_BUTTON_SECONDARY;
++        currentButtonState |= AMOTION_EVENT_BUTTON_BACK;
++    }
+     mButtonState = currentButtonState;
+ 
+     bool wasDown = isPointerDown(lastButtonState);
