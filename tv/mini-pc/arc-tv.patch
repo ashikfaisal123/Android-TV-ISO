@@ -2169,26 +2169,29 @@ index e1a38e2..d1a8cb7 100644
                  FocusableSettingsTile(
                    leading: const Icon(Icons.settings_outlined),
 diff --git a/lib/providers/wallpaper_service.dart b/lib/providers/wallpaper_service.dart
-index 6ff7798..735a02f 100644
 --- a/lib/providers/wallpaper_service.dart
 +++ b/lib/providers/wallpaper_service.dart
-@@ -28,6 +28,9 @@ import 'package:arclauncher/providers/settings_service.dart';
+@@ -28,6 +28,10 @@
  import 'package:arclauncher/providers/unsplash_slideshow.dart';
  import 'package:arclauncher/providers/openverse_slideshow.dart';
  import 'package:flutter/cupertino.dart';
++import 'package:flutter/material.dart' show ColorScheme, Brightness;
 +import 'package:flutter/foundation.dart' show listEquals;
 +import 'package:flutter/services.dart';
 +import 'package:shared_preferences/shared_preferences.dart';
  import 'package:path_provider/path_provider.dart';
  
  class WallpaperService extends ChangeNotifier {
-@@ -42,8 +45,157 @@ class WallpaperService extends ChangeNotifier {
+@@ -42,7 +46,159 @@
    late File _wallpaperNightVideoFile;
    bool _initialized = false;
    Timer? _timer;
 +  StreamSubscription<FileSystemEvent>? _localWallpaperChanges;
    int _wallpaperRevision = 0;
- 
++  int _widgetPaletteRequest = 0;
++  Color? _widgetAccent;
++  Color? get widgetAccent => _widgetAccent;
++
 +  final _rotationChannel = const MethodChannel('me.efesser.flauncher/method');
 +  Timer? _localRotationTimer;
 +  late File _rotationImage;
@@ -2336,11 +2339,10 @@ index 6ff7798..735a02f 100644
 +      _rotating = false;
 +    }
 +  }
-+
+ 
    late UnsplashSlideshow _slideshow;
    Timer? _slideshowTimer;
-   final Random _random = Random();
-@@ -53,9 +205,11 @@ class WallpaperService extends ChangeNotifier {
+@@ -53,9 +209,11 @@
    Timer? _openverseTimer;
    File? _openverseFile;
    (bool, int, String) _lastOpenverseConfig = (false, 0, '');
@@ -2355,7 +2357,7 @@ index 6ff7798..735a02f 100644
  
    late RedditSlideshow _redditSlideshow;
    Timer? _redditTimer;
-@@ -73,16 +227,20 @@ class WallpaperService extends ChangeNotifier {
+@@ -73,16 +231,20 @@
    /// Current plugin video wallpaper, streamed from the provider; only exposed
    /// while a provider is selected.
    String? get pluginWallpaperVideoUri =>
@@ -2379,7 +2381,7 @@ index 6ff7798..735a02f 100644
      final sub = _settingsService.redditCurrentSubreddit;
      final author = _settingsService.redditCurrentAuthor;
      if (sub != null && sub.isNotEmpty) {
-@@ -95,11 +253,15 @@ class WallpaperService extends ChangeNotifier {
+@@ -95,11 +257,15 @@
    }
  
    String? get redditWallpaperTitle =>
@@ -2397,7 +2399,7 @@ index 6ff7798..735a02f 100644
  
    ImageProvider? _wallpaper;
    int get wallpaperRevision => _wallpaperRevision;
-@@ -131,8 +293,10 @@ class WallpaperService extends ChangeNotifier {
+@@ -131,8 +297,10 @@
    );
    // Slideshow settings that require restarting its timer when they change.
    (bool, int) _lastSlideshowConfig = (false, 0);
@@ -2410,7 +2412,7 @@ index 6ff7798..735a02f 100644
  
    (bool, int, List<String>, String) _lastRedditConfig = (false, 0, [], '');
    (bool, int, List<String>, String) get _redditConfig => (
-@@ -156,7 +320,7 @@ class WallpaperService extends ChangeNotifier {
+@@ -156,7 +324,7 @@
      }
      if (_initialized && _slideshowConfig != _lastSlideshowConfig) {
        _lastSlideshowConfig = _slideshowConfig;
@@ -2419,17 +2421,18 @@ index 6ff7798..735a02f 100644
        _updateSlideshowState();
        _updateWallpaper(force: true);
      }
-@@ -181,6 +345,9 @@ class WallpaperService extends ChangeNotifier {
+@@ -181,6 +349,10 @@
  
    @override
    void dispose() {
++    _widgetPaletteRequest++;
 +    _initialized = false;
 +    _localWallpaperChanges?.cancel();
 +    _localRotationTimer?.cancel();
      _settingsService.removeListener(_onSettingsChanged);
      _timer?.cancel();
      _slideshowTimer?.cancel();
-@@ -195,6 +362,19 @@ class WallpaperService extends ChangeNotifier {
+@@ -195,6 +367,19 @@
    Future<void> _init() async {
      final directory = await getApplicationDocumentsDirectory();
      _wallpaperFile = File("${directory.path}/wallpaper");
@@ -2449,7 +2452,7 @@ index 6ff7798..735a02f 100644
      _wallpaperDayFile = File("${directory.path}/wallpaper_day");
      _wallpaperNightFile = File("${directory.path}/wallpaper_night");
      _wallpaperVideoFile = File("${directory.path}/wallpaper_video");
-@@ -202,12 +382,25 @@ class WallpaperService extends ChangeNotifier {
+@@ -202,12 +387,25 @@
      _wallpaperNightVideoFile = File("${directory.path}/wallpaper_night_video");
      _slideshow = UnsplashSlideshow(Directory("${directory.path}/slideshow"));
      _slideshowFile = newestCachedImage(_slideshow.cacheDir);
@@ -2477,7 +2480,7 @@ index 6ff7798..735a02f 100644
  
      _lastTimeBasedConfig = _timeBasedConfig;
      _lastSlideshowConfig = _slideshowConfig;
-@@ -226,11 +419,14 @@ class WallpaperService extends ChangeNotifier {
+@@ -226,11 +424,14 @@
      _slideshowTimer?.cancel();
      _slideshowTimer = null;
      if (!_settingsService.unsplashSlideshowEnabled) return;
@@ -2494,7 +2497,7 @@ index 6ff7798..735a02f 100644
        _advanceSlideshow();
      }
    }
-@@ -239,8 +435,16 @@ class WallpaperService extends ChangeNotifier {
+@@ -239,8 +440,16 @@
      final isDay = isDayTime(DateTime.now());
      final result = await _slideshow.next(
        isDay
@@ -2513,7 +2516,7 @@ index 6ff7798..735a02f 100644
        _settingsService.unsplashAccessKey,
      );
      if (result == null || !_settingsService.unsplashSlideshowEnabled) return;
-@@ -254,7 +458,9 @@ class WallpaperService extends ChangeNotifier {
+@@ -254,7 +463,9 @@
      _openverseTimer?.cancel();
      _openverseTimer = null;
      if (!_settingsService.openverseSlideshowEnabled) return;
@@ -2524,7 +2527,7 @@ index 6ff7798..735a02f 100644
      _openverseTimer = Timer.periodic(interval, (_) => _advanceOpenverse());
      final file = _openverseFile;
      // Reuse the cached image after a reboot unless it is already due for a change.
-@@ -266,7 +472,9 @@ class WallpaperService extends ChangeNotifier {
+@@ -266,7 +477,9 @@
    }
  
    Future<void> _advanceOpenverse() async {
@@ -2535,7 +2538,7 @@ index 6ff7798..735a02f 100644
      if (result == null || !_settingsService.openverseSlideshowEnabled) return;
      final (file, author) = result;
      _openverseFile = file;
-@@ -281,7 +489,8 @@ class WallpaperService extends ChangeNotifier {
+@@ -281,7 +494,8 @@
      final interval = Duration(minutes: _settingsService.redditIntervalMinutes);
      _redditTimer = Timer.periodic(interval, (_) => advanceRedditWallpaper());
      final file = _redditFile;
@@ -2545,7 +2548,7 @@ index 6ff7798..735a02f 100644
        advanceRedditWallpaper();
      }
    }
-@@ -290,14 +499,22 @@ class WallpaperService extends ChangeNotifier {
+@@ -290,14 +504,22 @@
      final result = await _redditSlideshow.next(
        subreddits: _settingsService.redditSubreddits,
        sort: RedditSort.fromKey(_settingsService.redditSort),
@@ -2571,7 +2574,7 @@ index 6ff7798..735a02f 100644
      _updateWallpaper(force: true);
    }
  
-@@ -309,12 +526,16 @@ class WallpaperService extends ChangeNotifier {
+@@ -309,12 +531,16 @@
        _pluginWallpaperVideoUri = null;
        return;
      }
@@ -2590,7 +2593,7 @@ index 6ff7798..735a02f 100644
        _advancePluginWallpaper();
      }
    }
-@@ -343,7 +564,10 @@ class WallpaperService extends ChangeNotifier {
+@@ -343,7 +569,10 @@
    void _updateTimerState() {
      final enabled = _settingsService.timeBasedWallpaperEnabled;
      if (enabled && (_timer == null || !_timer!.isActive)) {
@@ -2602,7 +2605,7 @@ index 6ff7798..735a02f 100644
      } else if (!enabled && _timer != null) {
        _timer?.cancel();
        _timer = null;
-@@ -411,13 +635,21 @@ class WallpaperService extends ChangeNotifier {
+@@ -411,13 +640,21 @@
      if (pluginVideoUri != null) {
        // The plugin video background covers the screen instead of an image.
        newWallpaper = null;
@@ -2628,7 +2631,7 @@ index 6ff7798..735a02f 100644
        newWallpaper = FileImage(openverseFile);
      } else if (videoFile != null) {
        newWallpaper = null;
-@@ -429,6 +661,8 @@ class WallpaperService extends ChangeNotifier {
+@@ -429,6 +666,8 @@
        } else if (_wallpaperFile.existsSync()) {
          newWallpaper = FileImage(_wallpaperFile); // Fallback
        }
@@ -2637,16 +2640,43 @@ index 6ff7798..735a02f 100644
      } else if (_wallpaperFile.existsSync()) {
        newWallpaper = FileImage(_wallpaperFile);
      }
-@@ -441,6 +675,8 @@ class WallpaperService extends ChangeNotifier {
+@@ -436,11 +675,35 @@
+     if (_wallpaper != newWallpaper || videoFile != null || force) {
+       _wallpaper = newWallpaper;
+       _wallpaperRevision++;
++      unawaited(_updateWidgetPalette(newWallpaper));
+       notifyListeners();
+     }
    }
  
++  Future<void> _updateWidgetPalette(ImageProvider? wallpaper) async {
++    final request = ++_widgetPaletteRequest;
++    Color? accent;
++    if (wallpaper != null) {
++      final sample = ResizeImage(wallpaper, width: 128, height: 128);
++      try {
++        await sample.evict();
++        final palette = await ColorScheme.fromImageProvider(
++          provider: sample,
++          brightness: Brightness.dark,
++        );
++        accent = palette.primary;
++      } catch (_) {
++        // A missing or unreadable wallpaper uses the widget's theme color.
++      }
++    }
++    if (request != _widgetPaletteRequest || accent == _widgetAccent) return;
++    _widgetAccent = accent;
++    notifyListeners();
++  }
++
    Future<void> pickWallpaper(File sourceFile) async {
 +    if (_rotationReady && _rotationMode != 'off')
 +      await setLocalRotation(mode: 'off', seconds: _rotationSeconds);
      await _saveImage(sourceFile, _wallpaperFile);
    }
  
-@@ -452,7 +688,10 @@ class WallpaperService extends ChangeNotifier {
+@@ -452,7 +715,10 @@
          return;
        }
      }
@@ -2658,7 +2688,7 @@ index 6ff7798..735a02f 100644
    }
  
    Future<void> pickWallpaperDay(File sourceFile) async {
-@@ -467,7 +706,10 @@ class WallpaperService extends ChangeNotifier {
+@@ -467,7 +733,10 @@
          return;
        }
      }
@@ -2670,7 +2700,7 @@ index 6ff7798..735a02f 100644
    }
  
    Future<void> pickWallpaperNight(File sourceFile) async {
-@@ -482,7 +724,10 @@ class WallpaperService extends ChangeNotifier {
+@@ -482,7 +751,10 @@
          return;
        }
      }
@@ -2682,7 +2712,7 @@ index 6ff7798..735a02f 100644
    }
  
    Future<void> pickVideoWallpaper(File sourceFile) async {
-@@ -570,7 +815,8 @@ class WallpaperService extends ChangeNotifier {
+@@ -570,7 +842,8 @@
    File? _pairedImageForVideo(File videoFile) {
      if (videoFile.path == _wallpaperVideoFile.path) return _wallpaperFile;
      if (videoFile.path == _wallpaperDayVideoFile.path) return _wallpaperDayFile;
@@ -3047,10 +3077,9 @@ index 0000000..68275b5
 +
 diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
-index 0000000..9f690d2
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,2986 @@
+@@ -0,0 +1,2939 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
@@ -3059,8 +3088,10 @@ index 0000000..9f690d2
 +
 +import 'package:flutter/material.dart';
 +import 'package:flutter/services.dart';
++import 'package:arclauncher/providers/wallpaper_service.dart';
 +import 'package:http/http.dart' as http;
 +import 'package:intl/intl.dart';
++import 'package:provider/provider.dart';
 +import 'package:shared_preferences/shared_preferences.dart';
 +
 +const _catalog = <String, (String, IconData)>{
@@ -3780,11 +3811,7 @@ index 0000000..9f690d2
 +      );
 +    }
 +    if (style.endsWith(' Digital')) {
-+      final color = style == 'Midnight Digital'
-+          ? const Color(0xffd3dff1)
-+          : style == 'Glass Digital'
-+          ? const Color(0xffbeeef4)
-+          : const Color(0xffededed);
++      final color = accent;
 +      return DecoratedBox(
 +        decoration: BoxDecoration(
 +          color: Colors.black.withValues(
@@ -3885,11 +3912,7 @@ index 0000000..9f690d2
 +    final noir = face == 'Noir Analog';
 +    final obsidian = face == 'Obsidian Analog';
 +    final halo = face == 'Halo Analog';
-+    final color = noir
-+        ? const Color(0xffe6e8ea)
-+        : obsidian
-+        ? const Color(0xffe9c18a)
-+        : accent;
++    final color = accent;
 +    Offset point(double turn, double scale) {
 +      final angle = 2 * math.pi * turn - math.pi / 2;
 +      return center + Offset(math.cos(angle), math.sin(angle)) * radius * scale;
@@ -4623,51 +4646,6 @@ index 0000000..9f690d2
 +  };
 +}
 +
-+class _WidgetNavigation {
-+  final nodes = <String, FocusNode>{};
-+  bool move(String id, LogicalKeyboardKey key) {
-+    final horizontally =
-+        key == LogicalKeyboardKey.arrowLeft ||
-+        key == LogicalKeyboardKey.arrowRight;
-+    final forwards =
-+        key == LogicalKeyboardKey.arrowDown ||
-+        key == LogicalKeyboardKey.arrowRight;
-+    if (!horizontally &&
-+        key != LogicalKeyboardKey.arrowUp &&
-+        key != LogicalKeyboardKey.arrowDown)
-+      return false;
-+    final current = nodes[id]?.rect;
-+    if (current == null) return false;
-+    FocusNode? best;
-+    double score = double.infinity;
-+    for (final entry in nodes.entries) {
-+      if (entry.key == id ||
-+          entry.value.context == null ||
-+          !entry.value.canRequestFocus)
-+        continue;
-+      final rect = entry.value.rect;
-+      final delta = rect.center - current.center;
-+      final main = (horizontally ? delta.dx : delta.dy) * (forwards ? 1 : -1);
-+      final cross = (horizontally ? delta.dy : delta.dx).abs();
-+      if (main <= 0) continue;
-+      if (horizontally && (rect.top - current.top).abs() > 4) continue;
-+      if (!horizontally && (rect.top - current.top).abs() < 4) continue;
-+      final aligned =
-+          horizontally ||
-+          (current.right > rect.left && current.left < rect.right);
-+      final distance =
-+          main + cross * (aligned ? .45 : 1.2) + (aligned ? 0 : 120);
-+      if (distance < score) {
-+        score = distance;
-+        best = entry.value;
-+      }
-+    }
-+    if (best == null) return false;
-+    best.requestFocus();
-+    return true;
-+  }
-+}
-+
 +const _metricLabels = {
 +  'ram': 'RAM',
 +  'disk': 'Disk used',
@@ -4795,7 +4773,6 @@ index 0000000..9f690d2
 +
 +class _HomeWidgetShelfState extends State<HomeWidgetShelf> {
 +  final _prefs = SharedPreferences.getInstance();
-+  final _navigation = _WidgetNavigation();
 +  _WidgetPlacement? _placement;
 +
 +  Widget _positionedCard(
@@ -4823,7 +4800,6 @@ index 0000000..9f690d2
 +      child: _WidgetCard(
 +        id: id,
 +        prefs: prefs,
-+        navigation: _navigation,
 +        onFocused: widget.onFocused,
 +        opacity: prefs.getInt('arc_widget_opacity_$id') ?? 35,
 +        city: prefs.getString(_cityKey) ?? '',
@@ -5057,7 +5033,6 @@ index 0000000..9f690d2
 +class _WidgetCard extends StatefulWidget {
 +  final String id;
 +  final SharedPreferences prefs;
-+  final _WidgetNavigation navigation;
 +  final bool moving;
 +  final VoidCallback onStartMove;
 +  final KeyEventResult Function(KeyEvent) onMoveKey;
@@ -5069,7 +5044,6 @@ index 0000000..9f690d2
 +    super.key,
 +    required this.id,
 +    required this.prefs,
-+    required this.navigation,
 +    required this.moving,
 +    required this.onStartMove,
 +    required this.onMoveKey,
@@ -5086,6 +5060,7 @@ index 0000000..9f690d2
 +class _WidgetCardState extends State<_WidgetCard> {
 +  Timer? _timer, _hold, _tap;
 +  bool _secondTap = false;
++  bool _hovered = false;
 +  bool _focused = false, _editing = false, _readingMusic = false, _held = false;
 +  Map<String, dynamic> _music = {};
 +  final _random = math.Random();
@@ -5119,7 +5094,6 @@ index 0000000..9f690d2
 +  @override
 +  void initState() {
 +    super.initState();
-+    widget.navigation.nodes[widget.id] = _cardFocus;
 +    _units = _option(widget.prefs, widget.id, 'units', 'Celsius');
 +    unawaited(_refresh());
 +    final seconds = switch (widget.id) {
@@ -5151,7 +5125,6 @@ index 0000000..9f690d2
 +
 +  @override
 +  void dispose() {
-+    widget.navigation.nodes.remove(widget.id);
 +    _cardFocus.dispose();
 +    _songQuery.dispose();
 +    _searchFocus.dispose();
@@ -5317,11 +5290,6 @@ index 0000000..9f690d2
 +
 +  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
 +    if (widget.moving) return widget.onMoveKey(event);
-+    if (node.hasPrimaryFocus &&
-+        event is! KeyUpEvent &&
-+        widget.navigation.move(widget.id, event.logicalKey)) {
-+      return KeyEventResult.handled;
-+    }
 +    if (!node.hasPrimaryFocus ||
 +        !const [
 +          LogicalKeyboardKey.select,
@@ -5814,9 +5782,14 @@ index 0000000..9f690d2
 +  Widget build(BuildContext context) {
 +    final title = _widgetInfo(widget.prefs, widget.id);
 +    final now = DateTime.now();
-+    final (background, accent) =
++    final (background, themeAccent) =
 +        _themes[_option(widget.prefs, widget.id, 'theme', 'Arc')] ??
 +        _themes['Arc']!;
++    final accent =
++        context.select<WallpaperService, Color?>(
++          (wallpaper) => wallpaper.widgetAccent,
++        ) ??
++        themeAccent;
 +    final radius = switch (_option(
 +      widget.prefs,
 +      widget.id,
@@ -5898,136 +5871,145 @@ index 0000000..9f690d2
 +            'photos' => _photoContent(),
 +            _ => _metrics(accent),
 +          };
-+    return Focus(
-+      focusNode: _cardFocus,
-+      onKeyEvent: _handleKey,
-+      onFocusChange: (focused) {
-+        if (focused) {
-+          widget.onFocused();
-+          Scrollable.ensureVisible(
-+            context,
-+            duration: const Duration(milliseconds: 100),
-+            curve: Curves.easeOut,
-+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-+          );
-+        } else {
-+          _hold?.cancel();
-+          _tap?.cancel();
-+          _secondTap = false;
-+        }
-+        if (mounted) setState(() => _focused = focused);
-+      },
-+      child: GestureDetector(
-+        onLongPress: () {
-+          _held = false;
-+          _startMoving();
++    final active = _focused || _hovered;
++    return MouseRegion(
++      onEnter: (_) => setState(() => _hovered = true),
++      onExit: (_) => setState(() => _hovered = false),
++      child: Focus(
++        focusNode: _cardFocus,
++        skipTraversal: true,
++        descendantsAreTraversable: _showSearch,
++        onKeyEvent: _handleKey,
++        onFocusChange: (focused) {
++          if (focused) {
++            widget.onFocused();
++            Scrollable.ensureVisible(
++              context,
++              duration: const Duration(milliseconds: 100),
++              curve: Curves.easeOut,
++              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
++            );
++          } else {
++            _hold?.cancel();
++            _tap?.cancel();
++            _secondTap = false;
++          }
++          if (mounted) setState(() => _focused = focused);
 +        },
-+        onDoubleTap: _openEditor,
-+        child: AnimatedScale(
-+          scale: motion == 'Focus lift' && _focused ? 1.02 : 1,
-+          duration: motion == 'Off'
-+              ? Duration.zero
-+              : const Duration(milliseconds: 180),
-+          child: AnimatedContainer(
++        child: GestureDetector(
++          onLongPress: () {
++            _held = false;
++            _startMoving();
++          },
++          onDoubleTap: _openEditor,
++          child: AnimatedScale(
++            scale: motion == 'Focus lift' && active ? 1.02 : 1,
 +            duration: motion == 'Off'
 +                ? Duration.zero
 +                : const Duration(milliseconds: 180),
-+            decoration: BoxDecoration(
-+              color: background.withValues(
-+                alpha: widget.opacity.clamp(0, 100) / 100,
-+              ),
-+              borderRadius: BorderRadius.circular(radius),
-+              border: _focused || border != 'Off'
-+                  ? Border.all(
-+                      color:
-+                          _focused || border == 'Accent' || border == 'Strong'
-+                          ? accent
-+                          : Colors.white24,
-+                      width: _focused || border == 'Strong' ? 2 : 1,
-+                    )
-+                  : null,
-+              boxShadow: motion == 'Soft glow' && _focused
-+                  ? [
-+                      BoxShadow(
-+                        color: accent.withValues(alpha: .4),
-+                        blurRadius: 16,
-+                      ),
-+                    ]
-+                  : null,
-+            ),
-+            child: Padding(
-+              padding: const EdgeInsets.all(12),
-+              child: DefaultTextStyle(
-+                style: const TextStyle(
-+                  color: Colors.white,
-+                  fontSize: 16,
-+                  shadows: [Shadow(color: Colors.black, blurRadius: 5)],
++            child: AnimatedContainer(
++              duration: motion == 'Off'
++                  ? Duration.zero
++                  : const Duration(milliseconds: 180),
++              decoration: BoxDecoration(
++                color: background.withValues(
++                  alpha: widget.opacity.clamp(0, 100) / 100,
 +                ),
-+                child: LayoutBuilder(
-+                  builder: (context, bounds) {
-+                    final natural =
-+                        _isInstalledWidget(widget.id) ||
-+                        widget.id == 'photos' ||
-+                        (widget.id == 'music' && _showSearch);
-+                    Widget column = Column(
-+                      crossAxisAlignment: CrossAxisAlignment.start,
-+                      children: [
-+                        if (showTitle)
-+                          Row(
-+                            children: [
-+                              Icon(title.$2, size: 17, color: accent),
-+                              const SizedBox(width: 7),
-+                              Expanded(
-+                                child: Text(
-+                                  title.$1,
-+                                  maxLines: 1,
-+                                  overflow: TextOverflow.ellipsis,
++                borderRadius: BorderRadius.circular(radius),
++                border: active || border != 'Off'
++                    ? Border.all(
++                        color:
++                            active || border == 'Accent' || border == 'Strong'
++                            ? accent
++                            : Colors.white24,
++                        width: active || border == 'Strong' ? 2 : 1,
++                      )
++                    : null,
++                boxShadow: motion == 'Soft glow' && active
++                    ? [
++                        BoxShadow(
++                          color: accent.withValues(alpha: .4),
++                          blurRadius: 16,
++                        ),
++                      ]
++                    : null,
++              ),
++              child: Padding(
++                padding: const EdgeInsets.all(12),
++                child: DefaultTextStyle(
++                  style: const TextStyle(
++                    color: Colors.white,
++                    fontSize: 16,
++                    shadows: [Shadow(color: Colors.black, blurRadius: 5)],
++                  ),
++                  child: LayoutBuilder(
++                    builder: (context, bounds) {
++                      final natural =
++                          _isInstalledWidget(widget.id) ||
++                          widget.id == 'photos' ||
++                          (widget.id == 'music' && _showSearch);
++                      Widget column = Column(
++                        crossAxisAlignment: CrossAxisAlignment.start,
++                        children: [
++                          if (showTitle)
++                            Row(
++                              children: [
++                                Icon(title.$2, size: 17, color: accent),
++                                const SizedBox(width: 7),
++                                Expanded(
++                                  child: Text(
++                                    title.$1,
++                                    maxLines: 1,
++                                    overflow: TextOverflow.ellipsis,
++                                  ),
 +                                ),
-+                              ),
-+                            ],
-+                          ),
-+                        if (showTitle) const SizedBox(height: 7),
-+                        if (natural)
-+                          content
-+                        else
-+                          Expanded(
-+                            child: LayoutBuilder(
-+                              builder: (context, area) {
-+                                if (area.maxWidth <= 0 || area.maxHeight <= 0)
-+                                  return const SizedBox.shrink();
-+                                if (widget.id == 'clock')
-+                                  return SizedBox.expand(
-+                                    child: FittedBox(
-+                                      fit: BoxFit.contain,
-+                                      child: content,
++                              ],
++                            ),
++                          if (showTitle) const SizedBox(height: 7),
++                          if (natural)
++                            content
++                          else
++                            Expanded(
++                              child: LayoutBuilder(
++                                builder: (context, area) {
++                                  if (area.maxWidth <= 0 || area.maxHeight <= 0)
++                                    return const SizedBox.shrink();
++                                  if (widget.id == 'clock')
++                                    return SizedBox.expand(
++                                      child: FittedBox(
++                                        fit: BoxFit.contain,
++                                        child: content,
++                                      ),
++                                    );
++                                  final canvasHeight = widget.id == 'system'
++                                      ? 95.0
++                                      : 82.0;
++                                  final canvasWidth = math.max(
++                                    220.0,
++                                    canvasHeight *
++                                        area.maxWidth /
++                                        area.maxHeight,
++                                  );
++                                  return FittedBox(
++                                    alignment: Alignment.centerLeft,
++                                    fit: BoxFit.contain,
++                                    child: SizedBox(
++                                      width: canvasWidth,
++                                      height: canvasHeight,
++                                      child: Align(
++                                        alignment: Alignment.centerLeft,
++                                        child: content,
++                                      ),
 +                                    ),
 +                                  );
-+                                final canvasHeight = widget.id == 'system'
-+                                    ? 95.0
-+                                    : 82.0;
-+                                final canvasWidth = math.max(
-+                                  220.0,
-+                                  canvasHeight * area.maxWidth / area.maxHeight,
-+                                );
-+                                return FittedBox(
-+                                  alignment: Alignment.centerLeft,
-+                                  fit: BoxFit.contain,
-+                                  child: SizedBox(
-+                                    width: canvasWidth,
-+                                    height: canvasHeight,
-+                                    child: Align(
-+                                      alignment: Alignment.centerLeft,
-+                                      child: content,
-+                                    ),
-+                                  ),
-+                                );
-+                              },
++                                },
++                              ),
 +                            ),
-+                          ),
-+                      ],
-+                    );
-+                    return column;
-+                  },
++                        ],
++                      );
++                      return column;
++                    },
++                  ),
 +                ),
 +              ),
 +            ),
