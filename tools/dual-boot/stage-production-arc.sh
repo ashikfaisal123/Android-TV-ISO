@@ -36,10 +36,18 @@ grep -Fq '/(odm|vendor/odm|system/vendor/odm)/etc/selinux/odm_seapp_contexts' "$
 # Label the vendor libui dependency of the process-local Mesa EGL driver and
 # register only the software Gatekeeper and external-camera service instances.
 vendor_policy="$tree/device/pc/pc_x86_64/sepolicy/vendor"
-graphics_context='/(vendor|system/vendor)/lib(64)?/libui\.so u:object_r:same_process_hal_file:s0'
-if ! grep -Fxq "$graphics_context" "$vendor_policy/file_contexts"; then
-    printf '\n%s\n' "$graphics_context" >> "$vendor_policy/file_contexts"
-fi
+while IFS= read -r graphics_context; do
+    if ! grep -Fxq "$graphics_context" "$vendor_policy/file_contexts"; then
+        printf '\n%s\n' "$graphics_context" >> "$vendor_policy/file_contexts"
+    fi
+done <<'GRAPHICS'
+/(vendor|system/vendor)/lib(64)?/libui\.so u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib(64)?/android\.hardware\.graphics\.allocator@[234]\.0\.so u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib(64)?/libaconfig_storage_read_api_cc\.so u:object_r:same_process_hal_file:s0
+/dev/dri                          u:object_r:gpu_device:s0
+/dev/dri/renderD[0-9]+            u:object_r:gpu_device:s0
+/dev/dri/card[0-9]+               u:object_r:graphics_device:s0
+GRAPHICS
 while IFS= read -r service_context; do
     if ! grep -Fxq "$service_context" "$vendor_policy/service_contexts"; then
         printf '%s\n' "$service_context" >> "$vendor_policy/service_contexts"
@@ -59,6 +67,18 @@ binder_call(keystore, hal_gatekeeper_default)
 GATEKEEPER
 fi
 
+
+# The PC composer enumerates DRM devices and the allocator uses render nodes.
+composer_policy="$tree/system/sepolicy/vendor/hal_graphics_composer_default.te"
+composer_rule='allow hal_graphics_composer_default gpu_device:dir r_dir_perms;'
+if ! grep -Fxq "$composer_rule" "$composer_policy"; then
+    printf '\n%s\n' "$composer_rule" >> "$composer_policy"
+fi
+allocator_policy="$tree/system/sepolicy/vendor/hal_graphics_allocator_default.te"
+allocator_rule='gpu_sphal_use(hal_graphics_allocator_default)'
+if ! grep -Fxq "$allocator_rule" "$allocator_policy"; then
+    printf '\n%s\n' "$allocator_rule" >> "$allocator_policy"
+fi
 install -d "$staged"/{arc-banners,arc-wallpapers,overlays}
 install -m 0644 "$profile/arc-tv.apk" "$profile/arc-icon-match-shortcut.apk" "$staged/"
 install -m 0644 "$profile"/arc-banners/*.png "$staged/arc-banners/"
