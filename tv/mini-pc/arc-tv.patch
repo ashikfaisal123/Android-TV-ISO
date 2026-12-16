@@ -1631,10 +1631,13 @@ diff --git a/lib/providers/apps_service.dart b/lib/providers/apps_service.dart
    }
  
 diff --git a/lib/widgets/app_card.dart b/lib/widgets/app_card.dart
-index 7159346..7d1280a 100644
 --- a/lib/widgets/app_card.dart
 +++ b/lib/widgets/app_card.dart
-@@ -27,6 +27,7 @@ import 'package:arclauncher/providers/settings_service.dart';
+@@ -24,9 +24,11 @@
+ import 'package:arclauncher/app_image_type.dart';
+ import 'package:arclauncher/providers/apps_service.dart';
+ import 'package:arclauncher/providers/settings_service.dart';
++import 'package:arclauncher/providers/wallpaper_service.dart';
  import 'package:arclauncher/widgets/app_card_contour_painter.dart';
  import 'package:arclauncher/widgets/application_info_panel.dart';
  import 'package:arclauncher/widgets/focus_keyboard_listener.dart';
@@ -1642,7 +1645,7 @@ index 7159346..7d1280a 100644
  import 'package:flutter/material.dart';
  import 'package:flutter/rendering.dart';
  import 'package:flutter/services.dart';
-@@ -102,6 +103,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
+@@ -102,6 +104,7 @@
  
    (AppImageType, ImageProvider)? _loadedImage;
    bool _imageLoadError = false;
@@ -1650,7 +1653,7 @@ index 7159346..7d1280a 100644
  
    late final AnimationController _animation;
  
-@@ -145,7 +147,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
+@@ -145,7 +148,7 @@
        _loadedImage = null;
        _imageLoadError = false;
        _loadAppImage(appsService);
@@ -1659,7 +1662,44 @@ index 7159346..7d1280a 100644
        _loadAppImage(appsService);
      }
  
-@@ -293,6 +295,7 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
+@@ -192,7 +195,18 @@
+         if (mounted) _updateHighlightAnimation();
+       });
+     }
+-    final appImageWidget = _appImage();
++    final (opacity, tintEnabled) = context.select<SettingsService, (int, bool)>(
++      (settings) => (settings.homeIconOpacity, settings.homeIconTint),
++    );
++    final accent = context.select<WallpaperService, Color?>((service) => service.widgetAccent);
++    final art = _appImage();
++    final appImageWidget = accent == null || !tintEnabled ? art : ColorFiltered(
++      colorFilter: ColorFilter.mode(
++        Color.lerp(Colors.black, accent, 0.48)!.withValues(alpha: 0.18),
++        BlendMode.srcATop,
++      ),
++      child: art,
++    );
+     final bool shouldHighlight = _shouldHighlight();
+ 
+     return FocusKeyboardListener(
+@@ -224,6 +238,7 @@
+                             clipBehavior: Clip.antiAlias,
+                             elevation: shouldHighlight ? 7 : 4,
+                             shadowColor: Colors.black,
++                            color: Colors.transparent,
+                             child: Stack(
+                               fit: StackFit.expand,
+                               children: [
+@@ -231,7 +246,7 @@
+                                   focusNode: _focusNode,
+                                   autofocus: widget.autofocus,
+                                   focusColor: Colors.transparent,
+-                                  child: appImageWidget,
++                                  child: Opacity(opacity: opacity / 100, child: appImageWidget),
+                                   onTap: () => _onPressed(LogicalKeyboardKey.enter),
+                                   onLongPress: () => _onLongPress(LogicalKeyboardKey.enter),
+                                   onFocusChange: (focused) {
+@@ -293,6 +308,7 @@
    }
  
    Future<void> _loadAppImage(AppsService service) async {
@@ -1667,7 +1707,23 @@ index 7159346..7d1280a 100644
      try {
        Uint8List bytes = Uint8List(0);
  
-@@ -580,7 +583,11 @@ class _AppCardState extends State<AppCard> with SingleTickerProviderStateMixin {
+@@ -327,13 +343,13 @@
+     if (_loadedImage != null) {
+       final (type, image) = _loadedImage!;
+       if (type == AppImageType.Banner) {
+-        return Ink.image(image: image, fit: BoxFit.cover);
++        return Image(image: image, fit: BoxFit.cover);
+       } else {
+         return Padding(
+           padding: const EdgeInsets.all(8),
+           child: Row(
+             children: [
+-              Expanded(flex: 2, child: Ink.image(image: image, height: double.maxFinite)),
++              Expanded(flex: 2, child: Image(image: image, height: double.maxFinite)),
+               Flexible(
+                 flex: 3,
+                 child: Padding(
+@@ -580,7 +596,11 @@
          setState(() => _clicked = true);
          Future.delayed(const Duration(milliseconds: 150), () {
            if (!mounted) return;
@@ -1725,7 +1781,7 @@ index 0000000..da7d927
 +
 +public final class IconMatchActivity extends Activity {
 +    static final String EXTRA_PACKAGE = "com.omeda.arc.icon_match.PACKAGE";
-+    private static final String HOST = "arc-icon-match.vartest-labo-6408.chatgpt.site";
++    private static final String HOST = "headless-vlqpcbppyic-ashikfaisal3-140c.wix-site-host.com";
 +    private static final Uri SITE = Uri.parse("https://" + HOST + "/");
 +    private static final String PNG_URL_PREFIX = "data:image/png;base64,";
 +    private static final int MAX_PNG_BYTES = 512 * 1024;
@@ -2054,7 +2110,6 @@ index 6b4d3c7..b812572 100644
                       future: _hasCustomBannerFuture,
                       builder: (context, snapshot) {
 diff --git a/lib/flauncher.dart b/lib/flauncher.dart
-index 5b78ce3..0025fb6 100644
 --- a/lib/flauncher.dart
 +++ b/lib/flauncher.dart
 @@ -16,6 +16,7 @@
@@ -2065,15 +2120,93 @@ index 5b78ce3..0025fb6 100644
  import 'dart:async';
  import 'dart:math';
  import 'dart:typed_data';
-@@ -88,6 +89,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
+@@ -31,6 +32,7 @@
+ import 'package:arclauncher/providers/wallpaper_service.dart';
+ import 'package:arclauncher/providers/watch_next_service.dart';
+ import 'package:arclauncher/widgets/app_card.dart';
++import 'package:arclauncher/widgets/arc_screensaver.dart';
+ import 'package:arclauncher/widgets/cached_blur_backdrop.dart';
+ import 'package:arclauncher/widgets/category_clean_row.dart';
+ import 'package:arclauncher/widgets/category_row.dart';
+@@ -41,6 +43,7 @@
+ import 'package:arclauncher/widgets/watch_next_row.dart';
+ import 'package:flutter/material.dart';
+ import 'package:flutter/rendering.dart';
++import 'package:flutter/services.dart';
+ import 'package:provider/provider.dart';
+ import 'package:arclauncher/l10n/app_localizations.dart';
+ 
+@@ -67,16 +70,37 @@
+   int _homePressGeneration = 0;
+   final GlobalKey _dockKey = GlobalKey();
+   late final _HeroBackdropBaker _heroBackdropBaker = _HeroBackdropBaker();
++  Timer? _saverTimer;
++  int _saverDelay = 0;
++  bool _appActive = true;
++
++  bool _onSaverKey(KeyEvent event) {
++    if (event is KeyDownEvent || event is KeyRepeatEvent) _resetSaverTimer();
++    return false;
++  }
++
++  void _resetSaverTimer() {
++    _saverTimer?.cancel();
++    if (!_appActive || _saverDelay <= 0) return;
++    _saverTimer = Timer(Duration(minutes: _saverDelay), () async {
++      if (!mounted || !_appActive) return;
++      if (ModalRoute.of(context)?.isCurrent == true) await ArcScreensaver.show(context);
++      if (mounted) _resetSaverTimer();
++    });
++  }
+ 
+   @override
+   void initState() {
+     super.initState();
+     WidgetsBinding.instance.addObserver(this);
++    HardwareKeyboard.instance.addHandler(_onSaverKey);
+     FLauncherChannel.setHomePressedHandler(_onHomePressed);
+   }
+ 
+   @override
+   void dispose() {
++    _saverTimer?.cancel();
++    HardwareKeyboard.instance.removeHandler(_onSaverKey);
+     FLauncherChannel.setHomePressedHandler(null);
+     WidgetsBinding.instance.removeObserver(this);
+     _scrollController.dispose();
+@@ -86,13 +110,30 @@
+ 
+   @override
    void didChangeAppLifecycleState(AppLifecycleState state) {
++    _appActive = state == AppLifecycleState.resumed;
++    _resetSaverTimer();
      if (state == AppLifecycleState.resumed) {
        context.read<WatchNextService>().refreshPermissionAndItems();
 +      context.read<AppsService>().refreshIconMatchBanners();
      }
    }
  
-@@ -302,18 +304,15 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
+   @override
+-  Widget build(BuildContext context) => Actions(
++  Widget build(BuildContext context) {
++    final delay = context.select<SettingsService, int>((settings) => settings.arcSaverDelay);
++    if (_saverDelay != delay) {
++      _saverDelay = delay;
++      _resetSaverTimer();
++    }
++    return Listener(
++      onPointerDown: (_) => _resetSaverTimer(),
++      onPointerHover: (_) => _resetSaverTimer(),
++      onPointerSignal: (_) => _resetSaverTimer(),
++      child: _buildHome(context),
++    );
++  }
++
++  Widget _buildHome(BuildContext context) => Actions(
+     actions: <Type, Action<Intent>>{
+       MoveFocusToSettingsIntent: CallbackAction<MoveFocusToSettingsIntent>(
+         onInvoke: (_) => _appBarKey.currentState?.focusSettings(),
+@@ -302,18 +343,15 @@
      return CustomScrollView(
        controller: _scrollController,
        slivers: [
@@ -2100,7 +2233,7 @@ index 5b78ce3..0025fb6 100644
            if (showWatchNextSection)
              SliverToBoxAdapter(
                child: RepaintBoundary(
-@@ -335,7 +334,7 @@ class _FLauncherState extends State<FLauncher> with WidgetsBindingObserver {
+@@ -335,7 +373,7 @@
                      favoritesCategory!,
                      favoriteApps,
                      appsService,
@@ -2110,7 +2243,6 @@ index 5b78ce3..0025fb6 100644
                  ),
                ),
 diff --git a/lib/widgets/settings/settings_panel.dart b/lib/widgets/settings/settings_panel.dart
-index e262880..9010f99 100644
 --- a/lib/widgets/settings/settings_panel.dart
 +++ b/lib/widgets/settings/settings_panel.dart
 @@ -16,6 +16,7 @@
@@ -2121,20 +2253,28 @@ index e262880..9010f99 100644
  import 'package:arclauncher/widgets/side_panel_dialog.dart';
  import 'package:arclauncher/widgets/settings/applications_panel_page.dart';
  import 'package:arclauncher/widgets/settings/launcher_sections_panel_page.dart';
-@@ -57,6 +58,12 @@ class SettingsPanel extends StatefulWidget {
+@@ -46,6 +47,7 @@
+ import 'package:arclauncher/widgets/settings/interface_settings_page.dart';
+ import 'package:arclauncher/widgets/settings/general_settings_page.dart';
+ import 'package:arclauncher/widgets/settings/screensaver_clock_style_page.dart';
++import 'package:arclauncher/widgets/settings/arc_display_page.dart';
+ import 'package:arclauncher/models/app.dart';
+ import 'package:arclauncher/widgets/settings/slideshow_sources_panel_page.dart';
+ import 'package:arclauncher/widgets/settings/settings_theme.dart';
+@@ -56,6 +58,12 @@
+   final String? initialRoute;
  
    const SettingsPanel({Key? key, this.initialRoute}) : super(key: key);
- 
++
 +  static Future<void> open(BuildContext context) => showDialog<void>(
 +        context: context,
 +        barrierColor: Colors.transparent,
 +        builder: (_) => const SettingsPanel(),
 +      );
-+
+ 
    @override
    State<SettingsPanel> createState() => _SettingsPanelState();
- }
-@@ -90,6 +97,8 @@ class _SettingsPanelState extends State<SettingsPanel> {
+@@ -90,12 +98,18 @@
                    switch (settings.name) {
                      case SettingsPanelPage.routeName:
                        return _FastPageRoute(builder: (_) => SettingsPanelPage());
@@ -2143,8 +2283,17 @@ index e262880..9010f99 100644
                      case GeneralSettingsPage.routeName:
                        return _FastPageRoute(builder: (_) => GeneralSettingsPage());
                      case InterfaceSettingsPage.routeName:
+                       return _FastPageRoute(builder: (_) => InterfaceSettingsPage());
+                     case WallpaperPanelPage.routeName:
+                       return _FastPageRoute(builder: (_) => WallpaperPanelPage());
++                    case ArcDisplayPage.iconsRoute:
++                    case ArcDisplayPage.wallpaperRoute:
++                    case ArcDisplayPage.saverRoute:
++                      return _FastPageRoute(builder: (_) => ArcDisplayPage(settings.name!));
+                     case WallpaperHourPage.routeName:
+                       return _FastPageRoute(
+                         builder: (_) => WallpaperHourPage(section: settings.arguments as WallpaperDayNight),
 diff --git a/lib/widgets/settings/settings_panel_page.dart b/lib/widgets/settings/settings_panel_page.dart
-index e1a38e2..d1a8cb7 100644
 --- a/lib/widgets/settings/settings_panel_page.dart
 +++ b/lib/widgets/settings/settings_panel_page.dart
 @@ -16,6 +16,7 @@
@@ -2155,7 +2304,15 @@ index e1a38e2..d1a8cb7 100644
  import 'package:arclauncher/providers/apps_service.dart';
  import 'package:arclauncher/providers/update_service.dart';
  import 'package:arclauncher/build_flags.dart';
-@@ -66,6 +67,12 @@ class SettingsPanelPage extends StatelessWidget {
+@@ -31,6 +32,7 @@
+ import 'package:arclauncher/l10n/app_localizations.dart';
+ 
+ import 'focusable_settings_tile.dart';
++import 'arc_display_page.dart';
+ 
+ class SettingsPanelPage extends StatelessWidget {
+   static const String routeName = "settings_panel";
+@@ -66,6 +68,23 @@
                    title: Text(localizations.system, style: Theme.of(context).textTheme.bodyMedium),
                    onPressed: () => Navigator.of(context).pushNamed(GeneralSettingsPage.routeName),
                  ),
@@ -2165,6 +2322,17 @@ index e1a38e2..d1a8cb7 100644
 +                  title: const Text('Add Widget'),
 +                  onPressed: () => Navigator.of(context).pushNamed(HomeWidgetSettings.routeName),
 +                ),
++                for (final (label, icon, route) in const [
++                  ('Home icons', Icons.opacity, ArcDisplayPage.iconsRoute),
++                  ('Live wallpaper', Icons.animation, ArcDisplayPage.wallpaperRoute),
++                  ('Screensaver', Icons.nightlight_outlined, ArcDisplayPage.saverRoute),
++                ])
++                  FocusableSettingsTile(
++                    showChevron: true,
++                    leading: Icon(icon),
++                    title: Text(label),
++                    onPressed: () => Navigator.of(context).pushNamed(route),
++                  ),
                  const SettingsSectionDivider(),
                  FocusableSettingsTile(
                    leading: const Icon(Icons.settings_outlined),
@@ -2640,30 +2808,34 @@ diff --git a/lib/providers/wallpaper_service.dart b/lib/providers/wallpaper_serv
      } else if (_wallpaperFile.existsSync()) {
        newWallpaper = FileImage(_wallpaperFile);
      }
-@@ -436,11 +675,35 @@
+@@ -436,11 +675,39 @@
      if (_wallpaper != newWallpaper || videoFile != null || force) {
        _wallpaper = newWallpaper;
        _wallpaperRevision++;
-+      unawaited(_updateWidgetPalette(newWallpaper));
++      unawaited(_updateWidgetPalette(newWallpaper, videoFile: videoFile));
        notifyListeners();
      }
    }
  
-+  Future<void> _updateWidgetPalette(ImageProvider? wallpaper) async {
++  Future<void> _updateWidgetPalette(ImageProvider? wallpaper, {File? videoFile}) async {
 +    final request = ++_widgetPaletteRequest;
 +    Color? accent;
-+    if (wallpaper != null) {
-+      final sample = ResizeImage(wallpaper, width: 128, height: 128);
-+      try {
++    try {
++      if (wallpaper == null && videoFile != null) {
++        final thumbnail = await _channel.getMediaStoreVideoThumbnail(0, path: videoFile.path);
++        if (thumbnail != null && thumbnail.isNotEmpty) wallpaper = MemoryImage(thumbnail);
++      }
++      if (wallpaper != null) {
++        final sample = ResizeImage(wallpaper, width: 128, height: 128);
 +        await sample.evict();
 +        final palette = await ColorScheme.fromImageProvider(
 +          provider: sample,
 +          brightness: Brightness.dark,
 +        );
 +        accent = palette.primary;
-+      } catch (_) {
-+        // A missing or unreadable wallpaper uses the widget's theme color.
 +      }
++    } catch (_) {
++      // A missing or unreadable wallpaper uses the widget's theme color.
 +    }
 +    if (request != _widgetPaletteRequest || accent == _widgetAccent) return;
 +    _widgetAccent = accent;
@@ -2676,7 +2848,7 @@ diff --git a/lib/providers/wallpaper_service.dart b/lib/providers/wallpaper_serv
      await _saveImage(sourceFile, _wallpaperFile);
    }
  
-@@ -452,7 +715,10 @@
+@@ -452,7 +719,10 @@
          return;
        }
      }
@@ -2688,7 +2860,7 @@ diff --git a/lib/providers/wallpaper_service.dart b/lib/providers/wallpaper_serv
    }
  
    Future<void> pickWallpaperDay(File sourceFile) async {
-@@ -467,7 +733,10 @@
+@@ -467,7 +737,10 @@
          return;
        }
      }
@@ -2700,7 +2872,7 @@ diff --git a/lib/providers/wallpaper_service.dart b/lib/providers/wallpaper_serv
    }
  
    Future<void> pickWallpaperNight(File sourceFile) async {
-@@ -482,7 +751,10 @@
+@@ -482,7 +755,10 @@
          return;
        }
      }
@@ -2712,7 +2884,7 @@ diff --git a/lib/providers/wallpaper_service.dart b/lib/providers/wallpaper_serv
    }
  
    Future<void> pickVideoWallpaper(File sourceFile) async {
-@@ -570,7 +842,8 @@
+@@ -570,7 +846,8 @@
    File? _pairedImageForVideo(File videoFile) {
      if (videoFile.path == _wallpaperVideoFile.path) return _wallpaperFile;
      if (videoFile.path == _wallpaperDayVideoFile.path) return _wallpaperDayFile;
@@ -3079,7 +3251,7 @@ diff --git a/lib/widgets/home_widgets.dart b/lib/widgets/home_widgets.dart
 new file mode 100644
 --- /dev/null
 +++ b/lib/widgets/home_widgets.dart
-@@ -0,0 +1,2939 @@
+@@ -0,0 +1,3009 @@
 +import 'dart:async';
 +import 'dart:convert';
 +import 'dart:io';
@@ -3658,6 +3830,76 @@ new file mode 100644
 +  place['admin1'],
 +  place['country'],
 +].whereType<String>().toSet().join(', ');
++
++Future<void> chooseScreensaverWeatherLocation(BuildContext context) async {
++  final place = await showDialog<Map<String, dynamic>>(
++    context: context,
++    builder: (_) => const _WeatherLocation(),
++  );
++  if (place == null) return;
++  final prefs = await SharedPreferences.getInstance();
++  await prefs.setString('arc_weather_place', jsonEncode(place));
++  await prefs.setString(_cityKey, _placeName(place));
++}
++
++Future<void> manageScreensaverPhotos(BuildContext context) async {
++  final prefs = await SharedPreferences.getInstance();
++  if (context.mounted) await _manageWidgetPhotos(context, prefs);
++}
++
++Future<List<String>> screensaverPhotoPaths() async =>
++    (await SharedPreferences.getInstance()).getStringList(_photoKey) ?? [];
++
++class ScreensaverWeather extends StatefulWidget {
++  const ScreensaverWeather({super.key});
++
++  @override
++  State<ScreensaverWeather> createState() => _ScreensaverWeatherState();
++}
++
++class _ScreensaverWeatherState extends State<ScreensaverWeather> {
++  Timer? _timer;
++  String? _summary;
++
++  @override
++  void initState() {
++    super.initState();
++    _refresh();
++    _timer = Timer.periodic(const Duration(minutes: 15), (_) => _refresh());
++  }
++
++  @override
++  void dispose() {
++    _timer?.cancel();
++    super.dispose();
++  }
++
++  Future<void> _refresh() async {
++    try {
++      final prefs = await SharedPreferences.getInstance();
++      final saved = prefs.getString('arc_weather_place');
++      if (saved == null) return;
++      final place = jsonDecode(saved) as Map<String, dynamic>;
++      final fahrenheit = _option(prefs, 'weather', 'units', 'Celsius') == 'Fahrenheit';
++      final result = await _weatherJson(Uri.https('api.open-meteo.com', '/v1/forecast', {
++        'latitude': '${place['latitude']}',
++        'longitude': '${place['longitude']}',
++        'current': 'temperature_2m',
++        'temperature_unit': fahrenheit ? 'fahrenheit' : 'celsius',
++      }));
++      final temperature = (result['current'] as Map?)?['temperature_2m'];
++      if (!mounted || temperature is! num) return;
++      setState(() => _summary = '${place['name']}  ${temperature.round()}°${fahrenheit ? "F" : "C"}');
++    } catch (_) {
++      // Preserve the last reading during a temporary network failure.
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) => _summary == null
++    ? const SizedBox.shrink()
++    : Text(_summary!, style: const TextStyle(color: Colors.white, fontSize: 22));
++}
 +
 +class _WeatherLocation extends StatefulWidget {
 +  const _WeatherLocation();
@@ -6538,3 +6780,484 @@ index 0000000..0fc3c98
 +    }
 +}
 +
+diff --git a/lib/providers/settings_service.dart b/lib/providers/settings_service.dart
+--- a/lib/providers/settings_service.dart
++++ b/lib/providers/settings_service.dart
+@@ -178,6 +178,38 @@
+ 
+   SettingsService(this._sharedPreferences);
+ 
++  int get homeIconOpacity => (_sharedPreferences.getInt('home_icon_opacity') ?? 100).clamp(0, 100);
++  bool get homeIconTint => _sharedPreferences.getBool('home_icon_tint') ?? true;
++  int get arcSaverDelay => _sharedPreferences.getInt('arc_saver_delay') ?? 0;
++  int get arcSaverDim => _sharedPreferences.getInt('arc_saver_dim') ?? 45;
++  int get arcSaverSlideSeconds => _sharedPreferences.getInt('arc_saver_slide_seconds') ?? 15;
++  String get arcSaverBackground => _sharedPreferences.getString('arc_saver_background') ?? 'Wallpaper';
++  bool get arcSaverClock => _sharedPreferences.getBool('arc_saver_clock') ?? true;
++  bool get arcSaverWeather => _sharedPreferences.getBool('arc_saver_weather') ?? false;
++
++  Future<void> setHomeIconOpacity(int value) => _setDisplayInt('home_icon_opacity', value);
++  Future<void> setArcSaverDelay(int value) => _setDisplayInt('arc_saver_delay', value);
++  Future<void> setArcSaverDim(int value) => _setDisplayInt('arc_saver_dim', value);
++  Future<void> setArcSaverSlideSeconds(int value) => _setDisplayInt('arc_saver_slide_seconds', value);
++  Future<void> setHomeIconTint(bool value) => _setDisplayBool('home_icon_tint', value);
++  Future<void> setArcSaverClock(bool value) => _setDisplayBool('arc_saver_clock', value);
++  Future<void> setArcSaverWeather(bool value) => _setDisplayBool('arc_saver_weather', value);
++
++  Future<void> setArcSaverBackground(String value) async {
++    await _sharedPreferences.setString('arc_saver_background', value);
++    notifyListeners();
++  }
++
++  Future<void> _setDisplayInt(String key, int value) async {
++    await _sharedPreferences.setInt(key, value);
++    notifyListeners();
++  }
++
++  Future<void> _setDisplayBool(String key, bool value) async {
++    await _sharedPreferences.setBool(key, value);
++    notifyListeners();
++  }
++
+   Future<void> set(String key, bool value) async {
+     await _sharedPreferences.setBool(key, value);
+     notifyListeners();
+diff --git a/lib/widgets/arc_screensaver.dart b/lib/widgets/arc_screensaver.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/widgets/arc_screensaver.dart
+@@ -0,0 +1,207 @@
++import 'dart:async';
++import 'dart:io';
++
++import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
++import 'package:path_provider/path_provider.dart';
++import 'package:provider/provider.dart';
++
++import '../flauncher_channel.dart';
++import '../providers/settings_service.dart';
++import '../providers/wallpaper_service.dart';
++import 'home_widgets.dart';
++import 'launcher_alternative_view.dart';
++import 'tv_media_picker.dart';
++import 'wallpaper_video_background.dart';
++
++class ArcScreensaver extends StatelessWidget {
++  const ArcScreensaver({super.key});
++
++  static Future<void> show(BuildContext context) {
++    final settings = context.read<SettingsService>();
++    final wallpaper = context.read<WallpaperService>();
++    return Navigator.of(context, rootNavigator: true).push<void>(
++      MaterialPageRoute(
++        builder: (_) => MultiProvider(
++          providers: [
++            ChangeNotifierProvider.value(value: settings),
++            ChangeNotifierProvider.value(value: wallpaper),
++          ],
++          child: const ArcScreensaver(),
++        ),
++      ),
++    );
++  }
++
++  static Future<File> _mediaFile(bool video) async {
++    final directory = await getApplicationSupportDirectory();
++    return File('${directory.path}/arc_saver_${video ? "video" : "image"}');
++  }
++
++  static Future<void> selectMedia(
++    BuildContext context, {
++    required bool video,
++  }) async {
++    final settings = context.read<SettingsService>();
++    final media = await TvMediaPicker.show(
++      context,
++      mode: video ? TvMediaPickerMode.video : TvMediaPickerMode.image,
++    );
++    if (media == null) return;
++    final file = await _mediaFile(video);
++    final pending = File('${file.path}.pending');
++    try {
++      if (media.path case final path? when await File(path).exists()) {
++        await File(path).copy(pending.path);
++      } else if (!video) {
++        final bytes = await FLauncherChannel().loadContentUriImage(media.uri);
++        if (bytes.isEmpty) throw const FileSystemException('Empty image');
++        await pending.writeAsBytes(bytes, flush: true);
++      } else {
++        throw const FileSystemException('Cannot read video');
++      }
++      await pending.rename(file.path);
++      await settings.setArcSaverBackground(video ? 'Video' : 'Photo or GIF');
++    } on FileSystemException {
++      if (context.mounted) {
++        ScaffoldMessenger.of(context).showSnackBar(
++          const SnackBar(content: Text('Could not read the screensaver file.')),
++        );
++      }
++    } finally {
++      if (await pending.exists()) await pending.delete();
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final settings = context.watch<SettingsService>();
++    return Scaffold(
++      backgroundColor: Colors.black,
++      body: Focus(
++        autofocus: true,
++        onKeyEvent: (_, event) {
++          // Ignore the release of the key used to start the preview.
++          if (event is KeyDownEvent) {
++            Navigator.of(context).pop();
++            return KeyEventResult.handled;
++          }
++          return KeyEventResult.ignored;
++        },
++        child: Listener(
++          behavior: HitTestBehavior.opaque,
++          onPointerDown: (_) => Navigator.of(context).pop(),
++          child: Stack(
++            fit: StackFit.expand,
++            children: [
++              _background(context, settings.arcSaverBackground),
++              ColoredBox(
++                color: Colors.black.withValues(
++                  alpha: settings.arcSaverDim / 100,
++                ),
++              ),
++              if (settings.arcSaverClock)
++                const Center(child: AlternativeLauncherView()),
++              if (settings.arcSaverWeather)
++                const Positioned(
++                  bottom: 36,
++                  right: 48,
++                  child: ScreensaverWeather(),
++                ),
++            ],
++          ),
++        ),
++      ),
++    );
++  }
++
++  Widget _background(BuildContext context, String mode) {
++    if (mode == 'Black') return const SizedBox.expand();
++    if (mode == 'Slideshow') {
++      final seconds = context.watch<SettingsService>().arcSaverSlideSeconds;
++      return _SaverSlideshow(key: ValueKey(seconds), seconds: seconds);
++    }
++    if (mode == 'Wallpaper') {
++      final wallpaper = context.watch<WallpaperService>();
++      final uri = wallpaper.pluginWallpaperVideoUri;
++      final video = wallpaper.wallpaperVideoFile;
++      final image = wallpaper.wallpaper;
++      if (uri != null)
++        return WallpaperVideoBackground(key: ValueKey(uri), uri: uri);
++      if (video != null)
++        return WallpaperVideoBackground(
++          key: ValueKey(wallpaper.wallpaperRevision),
++          file: video,
++        );
++      if (image != null) return Image(image: image, fit: BoxFit.cover);
++      return DecoratedBox(
++        decoration: BoxDecoration(gradient: wallpaper.gradient.gradient),
++      );
++    }
++    final video = mode == 'Video';
++    return FutureBuilder<File>(
++      future: _mediaFile(video),
++      builder: (context, snapshot) {
++        final file = snapshot.data;
++        if (file == null || !file.existsSync()) return const SizedBox.expand();
++        return video
++            ? WallpaperVideoBackground(file: file)
++            : Image.file(
++                file,
++                fit: BoxFit.cover,
++                errorBuilder: (_, _, _) => const SizedBox.expand(),
++              );
++      },
++    );
++  }
++}
++
++class _SaverSlideshow extends StatefulWidget {
++  const _SaverSlideshow({super.key, required this.seconds});
++
++  final int seconds;
++
++  @override
++  State<_SaverSlideshow> createState() => _SaverSlideshowState();
++}
++
++class _SaverSlideshowState extends State<_SaverSlideshow> {
++  late final Future<List<String>> _photos = screensaverPhotoPaths();
++  Timer? _timer;
++  int _frame = 0;
++
++  @override
++  void initState() {
++    super.initState();
++    _timer = Timer.periodic(Duration(seconds: widget.seconds), (_) {
++      setState(() => _frame++);
++    });
++  }
++
++  @override
++  void dispose() {
++    _timer?.cancel();
++    super.dispose();
++  }
++
++  @override
++  Widget build(BuildContext context) => FutureBuilder<List<String>>(
++    future: _photos,
++    builder: (context, snapshot) {
++      final files = snapshot.data;
++      if (files == null || files.isEmpty) return const SizedBox.expand();
++      final path = files[_frame % files.length];
++      return AnimatedSwitcher(
++        duration: const Duration(milliseconds: 600),
++        child: SizedBox.expand(
++          key: ValueKey(path),
++          child: Image.file(
++            File(path),
++            fit: BoxFit.cover,
++            errorBuilder: (_, _, _) => const SizedBox.expand(),
++          ),
++        ),
++      );
++    },
++  );
++}
+diff --git a/lib/widgets/settings/arc_display_page.dart b/lib/widgets/settings/arc_display_page.dart
+new file mode 100644
+--- /dev/null
++++ b/lib/widgets/settings/arc_display_page.dart
+@@ -0,0 +1,198 @@
++import 'dart:io';
++
++import 'package:flutter/material.dart';
++import 'package:provider/provider.dart';
++
++import '../../providers/settings_service.dart';
++import '../../providers/wallpaper_service.dart';
++import '../arc_screensaver.dart';
++import '../home_widgets.dart';
++import '../tv_media_picker.dart';
++import 'focusable_settings_tile.dart';
++import 'screensaver_clock_style_page.dart';
++import 'settings_theme.dart';
++
++class ArcDisplayPage extends StatelessWidget {
++  static const iconsRoute = 'arc_home_icons';
++  static const wallpaperRoute = 'arc_live_wallpaper';
++  static const saverRoute = 'arc_screensaver';
++  final String section;
++
++  const ArcDisplayPage(this.section, {super.key});
++
++  @override
++  Widget build(BuildContext context) {
++    final settings = context.watch<SettingsService>();
++    final (title, tiles) = switch (section) {
++      iconsRoute => (
++        'Home icons',
++        <Widget>[
++          _choice(
++            'Icon opacity',
++            settings.homeIconOpacity,
++            [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0],
++            settings.setHomeIconOpacity,
++            label: (value) => '$value%',
++            autofocus: true,
++          ),
++          _toggle(
++            'Dark wallpaper tint',
++            settings.homeIconTint,
++            settings.setHomeIconTint,
++          ),
++        ],
++      ),
++      wallpaperRoute => (
++        'Live wallpaper',
++        <Widget>[
++          FocusableSettingsTile(
++            autofocus: true,
++            title: const Text('Choose GIF or animated WebP'),
++            subtitle: const Text('Still images are also supported'),
++            onPressed: () => _chooseWallpaper(context, video: false),
++          ),
++          FocusableSettingsTile(
++            title: const Text('Choose looping video'),
++            subtitle: const Text('Plays muted'),
++            onPressed: () => _chooseWallpaper(context, video: true),
++          ),
++        ],
++      ),
++      _ => (
++        'Screensaver',
++        <Widget>[
++          FocusableSettingsTile(
++            autofocus: true,
++            title: const Text('Preview screensaver'),
++            onPressed: () => ArcScreensaver.show(context),
++          ),
++          _choice(
++            'Start after inactivity',
++            settings.arcSaverDelay,
++            [0, 1, 3, 5, 10, 15, 30, 60],
++            settings.setArcSaverDelay,
++            label: (value) => value == 0 ? 'Off' : '$value min on Arc Home',
++          ),
++          _choice(
++            'Background',
++            settings.arcSaverBackground,
++            ['Wallpaper', 'Black', 'Photo or GIF', 'Slideshow', 'Video'],
++            settings.setArcSaverBackground,
++          ),
++          FocusableSettingsTile(
++            title: const Text('Choose photo or animation'),
++            onPressed: () => ArcScreensaver.selectMedia(context, video: false),
++          ),
++          FocusableSettingsTile(
++            title: const Text('Choose looping video'),
++            onPressed: () => ArcScreensaver.selectMedia(context, video: true),
++          ),
++          FocusableSettingsTile(
++            title: const Text('Manage slideshow photos'),
++            onPressed: () => manageScreensaverPhotos(context),
++          ),
++          _choice(
++            'Slideshow interval',
++            settings.arcSaverSlideSeconds,
++            [5, 10, 15, 30, 60],
++            settings.setArcSaverSlideSeconds,
++            label: (value) => '$value seconds',
++          ),
++          _choice(
++            'Background dimming',
++            settings.arcSaverDim,
++            [0, 25, 45, 65, 85],
++            settings.setArcSaverDim,
++            label: (value) => '$value%',
++          ),
++          _toggle(
++            'Clock and date',
++            settings.arcSaverClock,
++            settings.setArcSaverClock,
++          ),
++          FocusableSettingsTile(
++            title: const Text('Clock style'),
++            showChevron: true,
++            onPressed: () => Navigator.of(
++              context,
++            ).pushNamed(ScreensaverClockStylePage.routeName),
++          ),
++          _toggle(
++            'Weather',
++            settings.arcSaverWeather,
++            settings.setArcSaverWeather,
++          ),
++          FocusableSettingsTile(
++            title: const Text('Weather location'),
++            showChevron: true,
++            onPressed: () => chooseScreensaverWeatherLocation(context),
++          ),
++        ],
++      ),
++    };
++    return Column(
++      children: [
++        SettingsPageHeader(title: title),
++        Expanded(
++          child: ListView(
++            padding: const EdgeInsets.only(bottom: 16),
++            children: tiles,
++          ),
++        ),
++      ],
++    );
++  }
++
++  FocusableSettingsTile _choice<T>(
++    String title,
++    T value,
++    List<T> choices,
++    ValueChanged<T> change, {
++    String Function(T)? label,
++    bool autofocus = false,
++  }) => FocusableSettingsTile(
++    autofocus: autofocus,
++    title: Text(title),
++    subtitle: Text(label?.call(value) ?? value.toString()),
++    onPressed: () =>
++        change(choices[(choices.indexOf(value) + 1) % choices.length]),
++  );
++
++  FocusableSettingsTile _toggle(
++    String title,
++    bool value,
++    ValueChanged<bool> change,
++  ) => FocusableSettingsTile(
++    title: Text(title),
++    trailing: Icon(value ? Icons.toggle_on : Icons.toggle_off),
++    onPressed: () => change(!value),
++  );
++
++  Future<void> _chooseWallpaper(
++    BuildContext context, {
++    required bool video,
++  }) async {
++    final wallpaper = context.read<WallpaperService>();
++    final media = await TvMediaPicker.show(
++      context,
++      mode: video ? TvMediaPickerMode.video : TvMediaPickerMode.image,
++    );
++    if (media == null) return;
++    try {
++      if (video) {
++        final path = media.path;
++        if (path == null)
++          throw const FileSystemException('Video path unavailable');
++        await wallpaper.pickVideoWallpaper(File(path));
++      } else {
++        await wallpaper.pickWallpaperFromUri(media.uri);
++      }
++    } catch (_) {
++      if (context.mounted) {
++        ScaffoldMessenger.of(context).showSnackBar(
++          const SnackBar(content: Text('Arc could not open that wallpaper.')),
++        );
++      }
++    }
++  }
++}
+diff --git a/lib/widgets/settings/general_settings_page.dart b/lib/widgets/settings/general_settings_page.dart
+--- a/lib/widgets/settings/general_settings_page.dart
++++ b/lib/widgets/settings/general_settings_page.dart
+@@ -26,6 +26,7 @@
+ import 'back_button_action_page.dart';
+ import 'wifi_usage_period_page.dart';
+ import 'screensaver_clock_style_page.dart';
++import 'arc_display_page.dart';
+ 
+ 
+ class GeneralSettingsPage extends StatelessWidget {
+@@ -54,6 +55,12 @@
+                 FocusableSettingsTile(
+                   showChevron: true,
+                   leading: const Icon(Icons.screenshot_monitor),
++                  title: const Text('Arc screensaver'),
++                  onPressed: () => Navigator.of(context).pushNamed(ArcDisplayPage.saverRoute),
++                ),
++                FocusableSettingsTile(
++                  showChevron: true,
++                  leading: const Icon(Icons.settings_outlined),
+                   title: Text(localizations.screensaverSettings, style: Theme.of(context).textTheme.bodyMedium),
+                   onPressed: () => _openScreensaverSettings(),
+                 ),
