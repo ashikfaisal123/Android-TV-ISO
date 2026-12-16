@@ -44,9 +44,11 @@ done <<'GRAPHICS'
 /(vendor|system/vendor)/lib(64)?/libui\.so u:object_r:same_process_hal_file:s0
 /(vendor|system/vendor)/lib(64)?/android\.hardware\.graphics\.allocator@[234]\.0\.so u:object_r:same_process_hal_file:s0
 /(vendor|system/vendor)/lib(64)?/libaconfig_storage_read_api_cc\.so u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib(64)?/gbm/dri_gbm\.so u:object_r:same_process_hal_file:s0
 /dev/dri                          u:object_r:gpu_device:s0
 /dev/dri/renderD[0-9]+            u:object_r:gpu_device:s0
 /dev/dri/card[0-9]+               u:object_r:graphics_device:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.lights-service\.pc u:object_r:hal_light_default_exec:s0
 GRAPHICS
 while IFS= read -r service_context; do
     if ! grep -Fxq "$service_context" "$vendor_policy/service_contexts"; then
@@ -98,6 +100,11 @@ done <<'ALLOCATOR'
 gpu_sphal_use(hal_graphics_allocator_default)
 allow hal_graphics_allocator_default graphics_device:chr_file getattr;
 ALLOCATOR
+system_server_policy="$tree/system/sepolicy/private/system_server.te"
+system_server_rule='allow system_server graphics_device:chr_file getattr;'
+if ! grep -Fxq "$system_server_rule" "$system_server_policy"; then
+    printf '\n%s\n' "$system_server_rule" >> "$system_server_policy"
+fi
 
 install -d "$staged"/{arc-banners,arc-wallpapers,overlays}
 install -m 0644 "$profile/arc-tv.apk" "$profile/arc-icon-match-shortcut.apk" "$staged/"
