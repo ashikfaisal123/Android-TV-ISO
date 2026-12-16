@@ -2,6 +2,16 @@
 set -euo pipefail
 image=Android-TV-Intel-Installer.iso
 disk=work/ci-disk.raw
+aapt=$(command -v aapt || :)
+if [[ -z "$aapt" && -n "${ANDROID_HOME:-}" ]]; then
+    aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+fi
+if [[ ! -x "$aapt" ]]; then
+    echo 'Android SDK build-tools aapt is required to verify the pinned Arc APK' >&2
+    exit 1
+fi
+arc_version=$("$aapt" dump badging tv/mini-pc/arc-tv.apk | sed -n "s/^package: name='local.minipc.arc' versionCode='\([0-9]\+\)'.*/\1/p")
+[[ $arc_version =~ ^[0-9]+$ ]]
 truncate -s "${TV_TEST_DISK_SIZE:-24G}" "$disk"
 # Default to exercising the actual installer on a disposable, preformatted SSD.
 # The separate UI mode also covers destructive GPT preparation via the wizard.
@@ -244,7 +254,7 @@ grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial.txt
 grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
-grep -F 'TVTEST Arc versionCode=4162' evidence/installed-reboot-serial.txt
+grep -E "TVTEST Arc versionCode=$arc_version([^0-9]|$)" evidence/installed-reboot-serial.txt
 grep -F 'local.minipc.arciconmatch' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
     grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
