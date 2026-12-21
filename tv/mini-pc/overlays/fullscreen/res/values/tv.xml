@@ -1,7 +1,6 @@
 <resources>
-  <dimen name="status_bar_height_default">0dp</dimen>
-  <dimen name="status_bar_height_portrait">0dp</dimen>
-  <dimen name="status_bar_height_landscape">0dp</dimen>
+  <!-- Prevent a parked TV remote cursor from revealing Android's system bars. -->
+  <integer name="config_mouseEdgeRevealDelayMs">2147483647</integer>
   <bool name="config_isDesktopModeSupported">false</bool>
   <bool name="config_canInternalDisplayHostDesktops">false</bool>
   <bool name="config_enterDesktopByDefaultOnFreeformDisplay">false</bool>

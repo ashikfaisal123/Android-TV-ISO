@@ -57,10 +57,12 @@ while IFS=$'\t' read -r name url digest; do
     # F-Droid already ships in the base. Preserve the publisher signature.
     [[ "$name" == org.fdroid.fdroid ]] && continue
     file="apks/$name.apk"
-    curl -A 'Mozilla/5.0' -fsSL --retry 3 --max-time 300 "$url" -o "$file" || {
-        [[ "$url" == https://f-droid.org/repo/* ]] || exit 1
-        curl -fsSL --retry 2 "https://ftp.fau.de/fdroid/repo/${url##*/}" -o "$file"
-    }
+    if ! printf '%s  %s\n' "$digest" "$file" | sha256sum -c --status; then
+        curl -A 'Mozilla/5.0' -fsSL --retry 3 --max-time 300 "$url" -o "$file" || {
+            [[ "$url" == https://f-droid.org/repo/* ]] || exit 1
+            curl -fsSL --retry 2 "https://ftp.fau.de/fdroid/repo/${url##*/}" -o "$file"
+        }
+    fi
     echo "$digest  $file" | sha256sum -c -
     abi=$(unzip -Z1 "$file" | awk -F/ '$1=="lib"{print $2}' | sort -u | xargs)
     if [[ -n "$abi" && " $abi " != *' x86_64 '* ]] &&
@@ -93,6 +95,7 @@ sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 cc -static -O2 -Wall -Wextra -Werror "$profile/arc-remote-back.c" -o arc-remote-back
 sudo install -m 0755 arc-remote-back "$target/arc-remote-back"
 sudo install -m 0644 "$profile/arc-remote-back.sh" "$target/arc-remote-back.sh"
+sudo install -m 0644 "$profile/arc-wifi-idle.sh" "$target/arc-wifi-idle.sh"
 sudo install -m 0644 "$profile/arc-remote-back.rc" "$mountdir/system/etc/init/arc-remote-back.rc"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
 if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
