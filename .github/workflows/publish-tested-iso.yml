@@ -55,6 +55,7 @@ jobs:
           & $script
           if ($LASTEXITCODE -eq 0 -or (Test-Path $iso)) { throw 'Windows corruption detection failed' }
           Write-Host 'Windows tests passed: exact reconstruction, resume of complete partial, existing ISO, corrupt part rejection.'
+          exit 0
 
   publish:
     needs: test-windows

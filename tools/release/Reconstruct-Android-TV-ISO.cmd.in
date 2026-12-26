@@ -21,7 +21,15 @@ $tempIso = $null
 function Verify-File([string]$Path, [long]$Bytes, [string]$ExpectedHash) {
     if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
     if ((Get-Item -LiteralPath $Path).Length -ne $Bytes) { return $false }
-    return ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -eq $ExpectedHash)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $actual = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+        return ($actual -eq $ExpectedHash)
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
 }
 
 try {
