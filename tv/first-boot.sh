@@ -197,7 +197,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         pm path --user "$user" com.hqnscl.minimalist.app
         pm path --user "$user" com.donnnno.arcticons
         pm path --user "$user" local.minipc.arciconmatch
-        if [ "$reboot_test" = 1 ] && [ "$(getprop ro.boot.tvvisualonly)" != 1 ]; then
+        if [ "$reboot_test" = 1 ]; then
             # Exercise the exported Arc activity through the standalone app.
             # If the signature permission is missing, the shortcut falls back
             # to a browser and this activity never becomes the resumed screen.
