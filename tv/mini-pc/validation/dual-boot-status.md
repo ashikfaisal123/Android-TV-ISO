@@ -92,3 +92,9 @@ Dual-mode acceptance still requires two ISO-detached boots of each installed mod
 ### Rooted shortcut check in dual-mode CI
 
 The rooted guest now exercises the actual Arc Icon Match shortcut on the second installed boot in both single-payload and dual-mode CI. The VM harness requires the successful activity-resume marker in either mode. Shell syntax checks passed, and a local shell fixture with mocked Android commands exercised the first-boot skip, granted path, return to Home, and rejection of the denied path. This fixture did not run Android. A dual-payload VM run and Lenovo verification are still pending. The unrooted snapshot capture and unrooted shortcut, persistence, and root-state checks are unchanged.
+
+## Upstream production payload check, 2026-12-26
+
+Downloaded the official CapivaOS `lineage-pc-combined-20261225-1604.iso` from the project mirror for read-only inspection. The 2,873,075,712-byte file independently hashed to `cb2ede9b9f4140d17f148aff11d1948f3682026704bd541ed31fb01a1aa167dd`, matching the [publisher's SHA-256](https://sourceforge.net/projects/capivaos/files/android-17/lineage-pc-combined-20261225-1604.iso/download). The ISO's GRUB configuration requests `androidboot.selinux=permissive`. Its EROFS system image reports Android 17 / SDK 37 and `userdebug/test-keys`. It contains `/system/system_ext/bin/pc-rootd` and `/system/system_ext/bin/adb_root`. The production release gate rejects this image. A separate enforcing Android 17 PC `user` build is still required.
+
+This was offline inspection of upstream media. It produced no VM or Lenovo boot, runtime root-state check, persistence result or app test.
