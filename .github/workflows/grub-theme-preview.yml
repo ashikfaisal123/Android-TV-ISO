@@ -1,0 +1,28 @@
+name: Render GRUB boot theme in QEMU
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tv/mini-pc/grub/**'
+      - 'tv/check-grub-theme-preview.py'
+      - '.github/workflows/grub-theme-preview.yml'
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GRUB and QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y grub-pc-bin grub-common xorriso qemu-system-x86
+      - name: Boot the theme with inert single and dual menu entries
+        run: python3 tv/check-grub-theme-preview.py
+      - name: Upload actual GRUB screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: grub-theme-screenshots
+          path: theme-evidence/

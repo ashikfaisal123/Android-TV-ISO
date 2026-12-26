@@ -6,14 +6,14 @@ terminal-font: "Unifont Regular 16"
 message-font: "Unifont Regular 16"
 
 + boot_menu {
-  left = 50%-48
+  left = 50%-161
   top = 50%-89
-  width = 99
+  width = 323
   height = 178
   item_height = 84
   item_spacing = 10
   item_padding = 0
-  icon_width = 96
+  icon_width = 320
   icon_height = 84
   item_icon_space = 2
   item_font = "Arc Blank"
@@ -33,6 +33,14 @@ message-font: "Unifont Regular 16"
   fg_color = "#31546A"
   bg_color = "#101C30"
   border_color = "#789CB5"
+}
+
++ image {
+  left = 50%-400
+  top = 50%+150
+  width = 800
+  height = 64
+  file = "help-panel.png"
 }
 
 + label {

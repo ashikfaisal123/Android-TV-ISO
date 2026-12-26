@@ -19,8 +19,17 @@ message-font: "Unifont Regular 16"
   item_font = "Unifont Regular 16"
   item_color = "#E2E9F6"
   selected_item_color = "#101D30"
+  menu_pixmap_style = "recovery-panel_*.png"
   selected_item_pixmap_style = "recovery-focus_*.png"
   scrollbar = false
+}
+
++ image {
+  left = 50%-400
+  top = 50%+165
+  width = 800
+  height = 35
+  file = "recovery-help-panel.png"
 }
 
 + label {
