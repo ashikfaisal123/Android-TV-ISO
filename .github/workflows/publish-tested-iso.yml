@@ -89,7 +89,41 @@ jobs:
           assert a["digest"] == "sha256:" + os.environ["ISO_SHA256"]
           print("Confirmed successful source run and exact unexpired artifact.")
           PY
-      - name: Download the previously tested raw ISO — no rebuild
+      - name: Restore the exact raw artifact in parallel byte ranges
+        id: fast-restore
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$SOURCE_ARTIFACT/zip"
+          mkdir -p "$RUNNER_TEMP/verified-source" "$RUNNER_TEMP/iso-ranges"
+          d="$RUNNER_TEMP/iso-ranges"
+          fetch_range() {
+            local start=$1 end=$2 dest=$3 size=$(( $2 - $1 + 1 )) code
+            code=$(curl --fail --silent --show-error --location --connect-timeout 30 --max-time 900 \
+              --retry 2 --range "$start-$end" --max-filesize "$size" \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "$api" --output "$dest.partial" --write-out '%{http_code}')
+            test "$code" = 206
+            test "$(stat -c %s "$dest.partial")" = "$size"
+            mv "$dest.partial" "$dest"
+            echo "Restored bytes $start-$end"
+          }
+          fetch_range 0 0 "$d/probe"
+          # Three independent, authenticated range requests to the same artifact.
+          fetch_range 0 1992294399 "$d/part01" & p1=$!
+          fetch_range 1992294400 3984588799 "$d/part02" & p2=$!
+          fetch_range 3984588800 5710086143 "$d/part03" & p3=$!
+          rc=0
+          wait "$p1" || rc=1
+          wait "$p2" || rc=1
+          wait "$p3" || rc=1
+          test "$rc" = 0
+          cat "$d/part01" "$d/part02" "$d/part03" > "$d/source.iso"
+          echo "$ISO_SHA256  $d/source.iso" | sha256sum -c -
+          mv "$d/source.iso" "$RUNNER_TEMP/verified-source/Android-TV-Intel-Installer.iso"
+      - name: Download the previously tested raw ISO — fallback
+        if: steps.fast-restore.outcome != 'success'
         uses: actions/download-artifact@v8
         with:
           artifact-ids: '17928826623'
@@ -112,18 +146,12 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --commit "$TESTED_COMMIT" --run-id "$SOURCE_RUN" --artifact-id "$SOURCE_ARTIFACT"
           test "$(find "$RUNNER_TEMP/release-assets" -name '*.part*' | wc -l)" = 3
           ls -lh "$RUNNER_TEMP/release-assets"
-      - name: Create or resume unique draft prerelease and upload assets
+      - name: Resume the exact existing draft and upload assets by release ID
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > "$RUNNER_TEMP/is-draft"; then
-            test "$(cat "$RUNNER_TEMP/is-draft")" = true || { echo 'Release is already published; refusing to modify it.'; exit 1; }
-          else
-            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$TESTED_COMMIT" \
-              --title 'Android 17 TV - Neon boot menu (tested rooted ISO)' --notes-file tools/release/release-notes.md --draft --prerelease
-          fi
-          rid=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")
-          test -n "$rid"
+          # Created by the preceding publication attempt; target and draft status are verified.
+          rid=498754223
           gh api "repos/$GITHUB_REPOSITORY/releases/$rid" > "$RUNNER_TEMP/release.json"
           python - <<'PY'
           import json, os
@@ -134,7 +162,47 @@ jobs:
           assert r["target_commitish"] == os.environ["TESTED_COMMIT"]
           PY
           echo "RELEASE_ID=$rid" >> "$GITHUB_ENV"
-          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/release-assets/"* --repo "$GITHUB_REPOSITORY" --clobber
+          gh api "repos/$GITHUB_REPOSITORY/releases/$rid/assets" > "$RUNNER_TEMP/existing-assets.json"
+          # Resume safely: reuse an uploaded asset only if the digest and size match.
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          t=Path(os.environ["RUNNER_TEMP"])
+          assets={a["name"]:a for a in json.loads((t/"existing-assets.json").read_text())}
+          for p in (t/"release-assets").iterdir():
+              if p.name in assets:
+                  a=assets[p.name]
+                  with p.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
+                  assert a["state"]=="uploaded" and a["size"]==p.stat().st_size and a["digest"]=="sha256:"+digest, "Existing draft asset differs: "+p.name
+              else:
+                  print(p.name)
+          PY
+          missing=$(python - <<'PY'
+          import json, os
+          from pathlib import Path
+          t=Path(os.environ["RUNNER_TEMP"])
+          existing={a["name"] for a in json.loads((t/"existing-assets.json").read_text())}
+          print("\n".join(p.name for p in (t/"release-assets").iterdir() if p.name not in existing))
+          PY
+          )
+          upload() {
+            local name=$1
+            echo "Uploading $name"
+            curl --fail --silent --show-error --connect-timeout 30 --max-time 1200 \
+              -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --upload-file "$RUNNER_TEMP/release-assets/$name" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$rid/assets?name=$name" \
+              --output "$RUNNER_TEMP/upload-$name.json"
+            echo "Uploaded $name"
+          }
+          pids=()
+          while IFS= read -r name; do
+            test -n "$name" || continue
+            upload "$name" & pids+=("$!")
+          done <<< "$missing"
+          rc=0
+          for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+          test "$rc" = 0
       - name: Verify published asset lengths and server-side SHA-256 digests before making public
         shell: bash
         run: |
@@ -155,6 +223,8 @@ jobs:
               assert a["digest"] == "sha256:" + expected, f"Digest mismatch: {p.name}"
               print(f"Verified {p.name}: {a['size']} bytes SHA-256 {expected}")
           PY
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            -f tag_name="$RELEASE_TAG" -f target_commitish="$TESTED_COMMIT" \
+            -F draft=false -F prerelease=true -f make_latest=false > "$RUNNER_TEMP/published-release.json"
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha | grep -Fx "$TESTED_COMMIT"
-          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '{html_url,draft,prerelease,assets: [.assets[] | {name,size,digest,browser_download_url}]}'
