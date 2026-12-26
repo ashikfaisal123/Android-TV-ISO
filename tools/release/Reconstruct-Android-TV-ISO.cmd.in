@@ -1,0 +1,114 @@
+@echo off
+setlocal
+title Android TV ISO - Verified Download and Reconstruction
+set "ISO_RECON_SCRIPT=%~f0"
+powershell.exe -NoLogo -NoProfile -Command "$raw=[IO.File]::ReadAllText($env:ISO_RECON_SCRIPT); $marker='# === POWERSHELL PAYLOAD ==='; & ([scriptblock]::Create($raw.Substring($raw.LastIndexOf($marker)+$marker.Length)))"
+set "ISO_RECON_EXIT=%ERRORLEVEL%"
+echo.
+if not "%ISO_RECON_EXIT%"=="0" echo Reconstruction did not complete. See the error above.
+if not "%ISO_RECON_NO_PAUSE%"=="1" pause
+exit /b %ISO_RECON_EXIT%
+# === POWERSHELL PAYLOAD ===
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$manifest = @'
+__MANIFEST_JSON__
+'@ | ConvertFrom-Json
+$root = [IO.Path]::GetDirectoryName($env:ISO_RECON_SCRIPT)
+$isoPath = Join-Path $root $manifest.iso.name
+$tempIso = $null
+
+function Verify-File([string]$Path, [long]$Bytes, [string]$ExpectedHash) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    if ((Get-Item -LiteralPath $Path).Length -ne $Bytes) { return $false }
+    return ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -eq $ExpectedHash)
+}
+
+try {
+    Write-Host 'Android 17 TV - verified rooted ISO' -ForegroundColor Cyan
+    Write-Host ('Destination: ' + $root)
+    Write-Host ('Release: ' + $manifest.tag)
+    Write-Host ''
+    if (Test-Path -LiteralPath $isoPath) {
+        if (Verify-File $isoPath $manifest.iso.size_bytes $manifest.iso.sha256) {
+            Write-Host 'The original ISO is already present and verified.' -ForegroundColor Green
+            Write-Host $isoPath
+            exit 0
+        }
+        throw "A different file already exists at $isoPath. Move or rename it before retrying; it will not be overwritten."
+    }
+
+    [long]$required = $manifest.iso.size_bytes
+    foreach ($part in $manifest.parts) {
+        $partPath = Join-Path $root $part.name
+        $partial = $partPath + '.partial'
+        if (!(Test-Path -LiteralPath $partPath -PathType Leaf)) {
+            [long]$have = 0
+            if (Test-Path -LiteralPath $partial -PathType Leaf) {
+                $have = (Get-Item -LiteralPath $partial).Length
+            }
+            $required += [Math]::Max([long]0, ([long]$part.size_bytes - $have))
+        }
+    }
+    try { $drive = [System.IO.DriveInfo]::new([IO.Path]::GetPathRoot($root)) } catch { $drive = $null }
+    if ($drive -and $drive.IsReady -and $drive.AvailableFreeSpace -lt $required) {
+        throw ('Not enough disk space. Need at least {0:N2} GB free on the destination drive.' -f ($required / 1GB))
+    }
+
+    foreach ($part in $manifest.parts) {
+        $partPath = Join-Path $root $part.name
+        $partial = $partPath + '.partial'
+        if (Test-Path -LiteralPath $partPath) {
+            Write-Host ('Checking existing ' + $part.name)
+            if (!(Verify-File $partPath $part.size_bytes $part.sha256)) {
+                throw "Invalid existing part: $partPath. Move or delete this incorrect part manually, then run the script again."
+            }
+            continue
+        }
+        if (Test-Path -LiteralPath $partial) {
+            $length = (Get-Item -LiteralPath $partial).Length
+            if ($length -gt $part.size_bytes) { throw "Invalid partial download: $partial. Move it aside before retrying." }
+        } else { $length = 0 }
+        if ($length -lt $part.size_bytes) {
+            Write-Host ('Downloading ' + $part.name + ' (resume supported)...') -ForegroundColor Cyan
+            & curl.exe --fail --location --retry 3 --retry-delay 3 --continue-at - --output $partial $part.url
+            if ($LASTEXITCODE -ne 0) {
+                throw "Download failed (curl exit $LASTEXITCODE). Run again to resume; if resuming is rejected, move the .partial file aside."
+            }
+        }
+        if (!(Verify-File $partial $part.size_bytes $part.sha256)) {
+            throw "Download checksum mismatch: $partial. Move or delete this incorrect partial file manually, then retry."
+        }
+        [IO.File]::Move($partial, $partPath)
+        Write-Host ('Verified ' + $part.name) -ForegroundColor Green
+    }
+
+    Write-Host 'Reconstructing the original ISO. Please wait...' -ForegroundColor Cyan
+    $tempIso = $isoPath + '.assembling.' + [Guid]::NewGuid().ToString('N')
+    $out = [IO.File]::Open($tempIso, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+        foreach ($part in $manifest.parts) {
+            $inStream = [IO.File]::OpenRead((Join-Path $root $part.name))
+            try { $inStream.CopyTo($out, 4194304) } finally { $inStream.Dispose() }
+        }
+    } finally { $out.Dispose() }
+
+    Write-Host 'Checking the entire ISO SHA-256...'
+    if (!(Verify-File $tempIso $manifest.iso.size_bytes $manifest.iso.sha256)) {
+        throw 'Reconstructed ISO does not match the original. No final ISO was produced.'
+    }
+    [IO.File]::Move($tempIso, $isoPath)
+    $tempIso = $null
+    Write-Host ''
+    Write-Host 'SUCCESS: Original ISO reconstructed and SHA-256 verified.' -ForegroundColor Green
+    Write-Host $isoPath
+    Write-Host ('SHA-256: ' + $manifest.iso.sha256)
+    Write-Host 'The downloaded parts were retained. You may remove them manually if you no longer need them.'
+    exit 0
+} catch {
+    if ($tempIso -and (Test-Path -LiteralPath $tempIso -PathType Leaf)) {
+        Remove-Item -LiteralPath $tempIso -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host ('ERROR: ' + $_.Exception.Message) -ForegroundColor Red
+    exit 1
+}

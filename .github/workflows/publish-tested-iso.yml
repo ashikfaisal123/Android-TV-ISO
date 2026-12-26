@@ -1,0 +1,159 @@
+name: Publish verified Android TV ISO release
+
+on:
+  push:
+    branches: [sync/mini-pc-tv-profile]
+    paths:
+      - '.github/workflows/publish-tested-iso.yml'
+      - 'tools/release/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-tv-17-neon-20261226-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: android-tv-17-neon-20261226
+  TESTED_COMMIT: 1d3707a50f0d46673680d779954c7187dfdced0d
+  SOURCE_RUN: '51986652699'
+  SOURCE_ARTIFACT: '17928826623'
+  ISO_SHA256: c55770f109a198396620c5bdf2c4141d298694deb94e9422a35162d1f256c017
+  ISO_BYTES: '5710086144'
+
+jobs:
+  test-windows:
+    if: github.repository == 'ashikfaisal123/Android-TV-ISO' && github.ref == 'refs/heads/sync/mini-pc-tv-profile'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test actual one-click Windows script on three small verified parts
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $fixture = Join-Path $env:RUNNER_TEMP 'fixture.bin'
+          $out = Join-Path $env:RUNNER_TEMP 'ISO parts with spaces'
+          [IO.File]::WriteAllBytes($fixture, [byte[]](0..24999 | ForEach-Object { $_ % 251 }))
+          $sha = (Get-FileHash $fixture -Algorithm SHA256).Hash.ToLowerInvariant()
+          python tools/release/package-iso.py $fixture $out --tag fixture --expected-size 25000 --expected-sha256 $sha --part-size 10000 --commit fixture --run-id fixture --artifact-id fixture
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture packaging failed' }
+          # Exercise reuse of a completed partial file and folders containing spaces.
+          Move-Item (Join-Path $out 'Android-TV-Intel-Installer.iso.part02') (Join-Path $out 'Android-TV-Intel-Installer.iso.part02.partial')
+          $env:ISO_RECON_NO_PAUSE = '1'
+          $script = Join-Path $out 'Reconstruct-Android-TV-ISO.cmd'
+          $iso = Join-Path $out 'Android-TV-Intel-Installer.iso'
+          & $script
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path $iso)) { throw 'Windows reconstruction failed' }
+          if ((Get-FileHash $iso -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw 'Windows output hash mismatch' }
+          & $script
+          if ($LASTEXITCODE -ne 0) { throw 'Windows rerun with an already valid ISO failed' }
+          Remove-Item $iso
+          Add-Content (Join-Path $out 'Android-TV-Intel-Installer.iso.part01') 'corrupt'
+          & $script
+          if ($LASTEXITCODE -eq 0 -or (Test-Path $iso)) { throw 'Windows corruption detection failed' }
+          Write-Host 'Windows tests passed: exact reconstruction, resume of complete partial, existing ISO, corrupt part rejection.'
+
+  publish:
+    needs: test-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require successful source run and exact artifact identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > "$RUNNER_TEMP/source-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" > "$RUNNER_TEMP/source-artifacts.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          t = Path(os.environ["RUNNER_TEMP"])
+          run = json.loads((t / "source-run.json").read_text())
+          assert run["status"] == "completed" and run["conclusion"] == "success"
+          assert run["head_sha"] == os.environ["TESTED_COMMIT"]
+          artifacts = json.loads((t / "source-artifacts.json").read_text())["artifacts"]
+          a = next(x for x in artifacts if str(x["id"]) == os.environ["SOURCE_ARTIFACT"])
+          assert not a["expired"]
+          assert a["name"] == "Android-TV-Intel-Installer.iso"
+          assert a["size_in_bytes"] == int(os.environ["ISO_BYTES"])
+          assert a["digest"] == "sha256:" + os.environ["ISO_SHA256"]
+          print("Confirmed successful source run and exact unexpired artifact.")
+          PY
+      - name: Download the previously tested raw ISO — no rebuild
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: '17928826623'
+          run-id: '51986652699'
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/verified-source
+          digest-mismatch: error
+      - name: Split and prove reconstruction matches the original SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          source="$RUNNER_TEMP/verified-source/Android-TV-Intel-Installer.iso"
+          test "$(stat -c %s "$source")" = "$ISO_BYTES"
+          echo "$ISO_SHA256  $source" | sha256sum -c -
+          python3 tools/release/package-iso.py "$source" "$RUNNER_TEMP/release-assets" \
+            --tag "$RELEASE_TAG" --expected-size "$ISO_BYTES" --expected-sha256 "$ISO_SHA256" \
+            --repo "$GITHUB_REPOSITORY" --commit "$TESTED_COMMIT" --run-id "$SOURCE_RUN" --artifact-id "$SOURCE_ARTIFACT"
+          test "$(find "$RUNNER_TEMP/release-assets" -name '*.part*' | wc -l)" = 3
+          ls -lh "$RUNNER_TEMP/release-assets"
+      - name: Create or resume unique draft prerelease and upload assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > "$RUNNER_TEMP/is-draft"; then
+            test "$(cat "$RUNNER_TEMP/is-draft")" = true || { echo 'Release is already published; refusing to modify it.'; exit 1; }
+          else
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$TESTED_COMMIT" \
+              --title 'Android 17 TV - Neon boot menu (tested rooted ISO)' --notes-file tools/release/release-notes.md --draft --prerelease
+          fi
+          rid=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id")
+          test -n "$rid"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$rid" > "$RUNNER_TEMP/release.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          r = json.loads((Path(os.environ["RUNNER_TEMP"]) / "release.json").read_text())
+          assert r["draft"] and r["prerelease"]
+          assert r["tag_name"] == os.environ["RELEASE_TAG"]
+          assert r["target_commitish"] == os.environ["TESTED_COMMIT"]
+          PY
+          echo "RELEASE_ID=$rid" >> "$GITHUB_ENV"
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/release-assets/"* --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Verify published asset lengths and server-side SHA-256 digests before making public
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" > "$RUNNER_TEMP/assets.json"
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, json, os
+          t = Path(os.environ["RUNNER_TEMP"])
+          files = sorted((t / "release-assets").iterdir())
+          assets = {a["name"]: a for a in json.loads((t / "assets.json").read_text())}
+          assert set(assets) == {p.name for p in files}, "Unexpected release assets"
+          for p in files:
+              a = assets[p.name]
+              assert a["state"] == "uploaded" and a["size"] == p.stat().st_size
+              with p.open("rb") as f:
+                  expected = hashlib.file_digest(f, "sha256").hexdigest()
+              assert a["digest"] == "sha256:" + expected, f"Digest mismatch: {p.name}"
+              print(f"Verified {p.name}: {a['size']} bytes SHA-256 {expected}")
+          PY
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha | grep -Fx "$TESTED_COMMIT"
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets
