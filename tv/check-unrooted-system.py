@@ -28,7 +28,8 @@ def problems(root):
                 values.setdefault(key.strip(), []).append((path.relative_to(root), value.strip()))
     errors = []
     for key, expected in (("ro.build.type", "user"), ("ro.debuggable", "0"),
-                          ("ro.secure", "1")):
+                          ("ro.secure", "1"), ("ro.build.version.release", "17"),
+                          ("ro.build.version.sdk", "37")):
         settings = values.get(key, [])
         if not settings:
             errors.append(f"{key}: expected {expected}, missing")
@@ -43,7 +44,8 @@ def problems(root):
                 errors.append(f"{path}: unexpected {key}={value}")
     # Inspect files in every bundled partition, including optional APK staging.
     forbidden = {"su", "magisk", "magiskinit", "magisk.apk", "kernelsu.apk",
-                 "pcroot.apk", "pc-rootd", "ksud", "apd", "magiskpolicy",
+                 "pcroot.apk", "pc-rootd", "pcroot-client", "adb_root",
+                 "ksud", "apd", "magiskpolicy",
                  "zygisk", "resetprop", "supersu.apk", "magiskmanager.apk"}
     for entry in root.rglob("*"):
         if entry.name.lower() in forbidden and (entry.is_symlink() or entry.is_file()):
