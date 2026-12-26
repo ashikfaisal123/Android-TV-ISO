@@ -102,3 +102,9 @@ This was offline inspection of upstream media. It produced no VM or Lenovo boot,
 ### Android version and root-component preflight
 
 The mounted system-image gate now requires Android release 17 and SDK 37 in addition to the production build and security properties. It also rejects the `adb_root` service binary and the `pcroot-client` helper. Seven local preflight fixtures passed, including rejection of an Android 16 `user` image, missing or conflicting version properties, and root helpers planted in a `user` image. These are filesystem fixtures. The production payload and installed Android boot validation are pending.
+
+## Refreshed GRUB theme, 2026-12-26
+
+At verified descendant `1d3707a50f0d46673680d779954c7187dfdced0d`, [theme preview run 51986652650](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/51986652650) rendered the refreshed boot and recovery screens in QEMU with inert menu entries. This verifies the graphical GRUB fixture. It does not boot the original recovery system or the production unrooted entry.
+
+[Single-payload installer run 51986652699](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/51986652699) passed firmware launch, installation on a disposable VM disk and two boots with the ISO detached. The second boot recorded userdata marker persistence, Arc version code 4164, and successful Arc Icon Match shortcut permission. The 5,710,086,144-byte intermediate ISO's build SHA-256 and raw artifact digest both equal `c55770f109a198396620c5bdf2c4141d298694deb94e9422a35162d1f256c017`. GitHub lists intermediate artifact `17928826623` as expiring January 25, 2027 at 18:31:03 UTC. This is single-payload VM evidence. The production unrooted payload, Lenovo dual-mode checks and installed-target AK47Sports tests remain pending.
