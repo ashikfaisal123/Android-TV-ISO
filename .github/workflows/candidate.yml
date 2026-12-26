@@ -1,4 +1,4 @@
-name: Build and test Intel TV installer ISO
+name: Build rooted Intel TV installer ISO
 on:
   workflow_dispatch:
   push:

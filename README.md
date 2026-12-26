@@ -1,10 +1,14 @@
-# Android TV ISO
+# Rooted Android TV ISO
+
+The rooted installer is the release target for future Arc Launcher updates. Stage the signed Arc APK and any system changes in [the mini PC profile](tv/mini-pc/README.md), then push them to `release/rooted-stable` to build and upload the ISO. Normal boot uses Arc Home and the installed GRUB menu keeps the original recovery option.
+
+[Download the rooted Arc Launcher 2.1.27 ISO](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/50748905610/artifacts/17416591539)
 
 Intel x86_64 installer and live USB based on the 2026-12-01 microG edition of CapivaOS (LineageOS 24). The Actions build creates one raw ISO. The firmware test checks for recognizable boot text in both BIOS and UEFI. It does not certify Android startup or TV hardware.
 
 ## Android 17 TV experience
 
-Monet is the default Home with the dark glass theme. Open **TV library** for remote-navigable app shelves. Hold OK on a tile, or press Menu, to add or remove a favorite. Open **TV settings → Choose Home launcher** to use the library as Home or return to Monet.
+Arc Launcher is the default Home on a fresh rooted installation. Open **TV library** for remote-navigable app shelves. Hold OK on a tile, or press Menu, to add or remove a favorite. **TV settings → Choose Home launcher** provides the available launcher choices.
 
 On a new profile, Monet shuffles four offline wallpapers hourly. Open the wallpaper settings in Monet to add pictures or folders, exclude pictures, change the interval, or pause rotation. For a personal collection, select a folder in Android’s file picker and keep your images there. The starter images come from [Wallz](https://github.com/fr0st-xyz/wallz) and [Dusk Linux](https://github.com/dusklinux/images). Existing Monet profiles retain their wallpaper settings.
 

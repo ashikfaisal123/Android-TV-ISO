@@ -45,10 +45,6 @@ run_guest() {
         accel=(-accel tcg,thread=single -cpu max)
     fi
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
-    local screenshot=0
-    if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 && "$phase" == installed-reboot ]]; then
-        screenshot=1
-    fi
     rm -f work/install-guest.pid "$serial"
     LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
         -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
@@ -89,9 +85,6 @@ run_guest() {
         sleep 5
     done
     if [[ "$success" == 0 && "$phase" == installed-* ]]; then
-        if [[ "$screenshot" == 1 ]]; then
-            python3 tv/capture-vm-display.py work/install-guest.pid evidence/rooted-home.ppm
-        fi
         for _ in {1..45}; do
             if ! kill -0 "$wrapper" 2>/dev/null; then
                 if wait "$wrapper"; then clean_exit=1; fi
@@ -196,28 +189,8 @@ mdir -i "$esp" ::/EFI/LineageOS/grub.cfg.before-arc-theme
 grep -Fx 'set timeout=15' work/installed-grub.cfg
 grep -E '^submenu "More boot options" --class arc-more --hotkey=m ' work/installed-grub.cfg
 grep -E 'linux[[:space:]].*pc.src=AndroidTV .*pc.id=' work/installed-grub.cfg
-if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
-    tr -d '\r' < evidence/install-serial.txt | grep -Fx 'TVINSTALL_DUAL_BOOT_OK'
-    grep -E '^menuentry "Android TV \(Unrooted\)" .*--id lineage-[0-9a-f]{16}' work/installed-grub.cfg
-    grep -E 'linux[[:space:]].*androidboot.selinux=enforcing .*pc.src=AndroidTV-Unrooted .*pc.id=' work/installed-grub.cfg
-    mdir -i "$esp" ::/EFI/LineageOS/arc-tv/theme/theme-dual.txt
-    mcopy -i "$esp" ::/EFI/LineageOS/grub.cfg.before-unrooted work/before-unrooted.cfg
-    python3 - <<'PY'
-from pathlib import Path
-import re
-
-original = Path("work/before-unrooted.cfg").read_text()
-installed = Path("work/installed-grub.cfg").read_text()
-entry = r'\nmenuentry "Android TV \(Unrooted\)"[^\n]*\{\n(?:    [^\n]+\n)+\}\n'
-previous, count = re.subn(entry, "", installed)
-previous = previous.replace('set theme="$prefix/theme/theme-dual.txt"', 'set theme="$prefix/theme/theme.txt"', 1)
-if count != 1 or previous != original:
-    raise SystemExit("The dual-boot menu altered the rooted or recovery configuration")
-PY
-fi
 bash tv/check-installed-grub.sh "$disk"
 test_args="loglevel=6 androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200"
-if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then test_args+=" androidboot.tvvisualonly=1"; fi
 sed -E "/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet\$//; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/\$/ $test_args/" work/installed-grub.cfg > work/test-grub.cfg
 mcopy -o -i "$esp" work/test-grub.cfg ::/EFI/LineageOS/grub.cfg
 sync
@@ -228,11 +201,9 @@ grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-boot-serial.txt
 grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-boot-serial.txt
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.txt
-if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
     grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
     grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-boot-serial.txt
     grep -E 'Projectivy matches=[1-9][0-9]*' evidence/installed-boot-serial.txt
-fi
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
 grep -E 'Physical size: [0-9]+x[0-9]+' evidence/installed-reboot-serial.txt
@@ -244,13 +215,11 @@ grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial.txt
 grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
-grep -F 'TVTEST Arc versionCode=4162' evidence/installed-reboot-serial.txt
+arc_aapt=$(command -v aapt || find "${ANDROID_HOME:?Android SDK required}/build-tools" -name aapt -type f | sort -V | tail -1)
+arc_version=$("$arc_aapt" dump badging tv/mini-pc/arc-tv.apk | sed -n "s/^package:.* versionCode='\([0-9][0-9]*\)'.*/\1/p")
+test -n "$arc_version"
+grep -F "TVTEST Arc versionCode=$arc_version" evidence/installed-reboot-serial.txt
 grep -F 'local.minipc.arciconmatch' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
-if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
     grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
-fi
 grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
-if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
-    bash tv/capture-unrooted-boot.sh "$disk" "$esp"
-fi

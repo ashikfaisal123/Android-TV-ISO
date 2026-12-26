@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
-    TV_UNROOTED_PAYLOAD=$(realpath -e "$TV_UNROOTED_PAYLOAD")
-fi
 mkdir -p work/apks evidence
 cd work
 url=https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1530.iso
@@ -13,11 +10,6 @@ mountdir=$(mktemp -d)
 trap 'if mountpoint -q "$mountdir"; then sudo umount "$mountdir"; fi; rmdir "$mountdir"' EXIT
 chmod u+w system.img
 extra_bytes=$((1600 * 1024 * 1024))
-if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
-    for file in kernel initrd.img system.img; do
-        extra_bytes=$((extra_bytes + $(stat -c %s "$TV_UNROOTED_PAYLOAD/$file")))
-    done
-fi
 truncate -s "+$extra_bytes" system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
 sudo resize2fs system.img
@@ -34,11 +26,6 @@ sudo install -m 0644 "$profile/install-grub.sh" "$target/install-grub.sh"
 sudo install -m 0644 "$profile/seed-arc-banners.sh" "$target/seed-arc-banners.sh"
 sudo install -d -m 0755 "$target/grub-theme" "$target/arc-banners"
 sudo cp -R "$profile/grub/"{*.txt,*.png,*.pf2,installed-header.cfg,installed-menu.awk,icons,x86_64-efi} "$target/grub-theme/"
-if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
-    sed -e 's/top = 50%-89/top = 50%-176/' -e 's/height = 178/height = 272/' \
-        -e 's/T  Boot TV    M  More options/T  Rooted    U  Unrooted    M  More options/' \
-        "$profile/grub/theme.txt" | sudo tee "$target/grub-theme/theme-dual.txt" >/dev/null
-fi
 sudo install -m 0644 "$profile"/arc-banners/*.png "$target/arc-banners/"
 overlays="$mountdir/system/product/overlay"
 sudo install -m 0644 "$profile"/overlays/*.apk "$overlays/"
@@ -98,10 +85,6 @@ sudo install -m 0644 "$profile/arc-remote-back.sh" "$target/arc-remote-back.sh"
 sudo install -m 0644 "$profile/arc-wifi-idle.sh" "$target/arc-wifi-idle.sh"
 sudo install -m 0644 "$profile/arc-remote-back.rc" "$mountdir/system/etc/init/arc-remote-back.rc"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
-if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
-    bash ../tv/stage-unrooted-payload.sh "$TV_UNROOTED_PAYLOAD" "$profile" "$target/dual-boot" |
-        tee ../evidence/unrooted-staging.txt
-fi
 printf '%s\n' 'on property:sys.boot_completed=1' '    exec_background u:r:shell:s0 root root -- /system/bin/sh /system/etc/tv-apks/first-boot.sh' | sudo tee "$mountdir/system/etc/init/tv-setup.rc" >/dev/null
 test -s "$mountdir/system/etc/init/tv-setup.rc"
 (
@@ -114,13 +97,6 @@ test -s "$mountdir/system/etc/init/tv-setup.rc"
     done
     printf '%s\n' 'ea_set /system/vendor/etc/media_codecs.xml security.selinux "u:object_r:vendor_configs_file:s0"'
 ) > labels.txt
-# Record whether this mounted candidate can serve as the unrooted payload.
-# An image passing this static check still needs separate installed guest tests.
-if sudo python3 ../tv/check-unrooted-system.py "$mountdir" > ../evidence/unrooted-preflight.txt 2>&1; then
-    echo "Static preflight passed" >> ../evidence/unrooted-preflight.txt
-else
-    echo "Ineligible for unrooted boot" >> ../evidence/unrooted-preflight.txt
-fi
 sudo umount "$mountdir"
 sudo debugfs -w -f labels.txt system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
