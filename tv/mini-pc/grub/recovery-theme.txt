@@ -31,14 +31,3 @@ message-font: "Unifont Regular 16"
   height = 35
   file = "recovery-help-panel.png"
 }
-
-+ label {
-  left = 0
-  top = 50%+170
-  width = 100%
-  height = 25
-  align = "center"
-  font = "Unifont Regular 16"
-  color = "#E2E9F6"
-  text = "Up / Down  Move    Enter  Select    E  Edit    C  Console    Esc  Back"
-}

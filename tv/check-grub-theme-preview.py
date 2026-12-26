@@ -89,7 +89,7 @@ for dual in (False, True):
         (staged / "theme-dual.txt").write_text((theme / "theme.txt").read_text()
             .replace("top = 50%-89", "top = 50%-176")
             .replace("height = 178", "height = 272")
-            .replace("T  Boot TV    M  More options", "T  Rooted    U  Unrooted    M  More options"))
+            .replace("help-panel.png", "help-panel-dual.png"))
         (boot / "grub.cfg").write_text(config(dual))
         iso = root / "test.iso"
         subprocess.run(["grub-mkrescue", "-o", str(iso), str(root / "iso")], check=True)
@@ -116,6 +116,13 @@ for dual in (False, True):
                         command(f"screendump {ppm}")
                         frame = read_frame(ppm)
                         if matches(frame, offset, color, minimum):
+                            w, h, pixels = frame
+                            help_y = h//2 + (150 if label == "boot-menu" else 165)
+                            bright = sum(min(pixels[(row*w+col)*3:(row*w+col)*3+3]) >= 190
+                                         for row in range(help_y+8, help_y+29)
+                                         for col in range(w//2-365, w//2+365))
+                            if bright < 180:
+                                raise RuntimeError(f"{kind} {label}: shortcut text is not visible")
                             png(output / f"{kind}-{label}.png", *frame)
                             print(f"{kind} {label}: real GRUB screenshot {frame[0]}x{frame[1]}", flush=True)
                             return

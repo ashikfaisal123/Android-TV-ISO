@@ -31,7 +31,11 @@ for (const [file,title,subtitle,tint,glyph] of defs) {
     <circle cx="299" cy="42" r="3.5" fill="${tint}"/>`);
 }
 png('focus_c.png',323,84,`<rect x="1.5" y="1.5" width="320" height="81" rx="18" fill="#56F6E1" fill-opacity=".18" stroke="#E7FFFA" stroke-width="3"/><rect x="5" y="5" width="313" height="74" rx="15" fill="none" stroke="#54FFE4" stroke-width="1.5"/>`);
-png('help-panel.png',800,64,`<rect x="0.5" y="0.5" width="799" height="63" rx="12" fill="#081221" fill-opacity=".93" stroke="#BFD9EE" stroke-opacity=".34"/>`);
-png('recovery-help-panel.png',800,35,`<rect x="0.5" y="0.5" width="799" height="34" rx="10" fill="#081221" fill-opacity=".93" stroke="#BFD9EE" stroke-opacity=".34"/>`);
+const helpLine = (line,y,color) => `<text x="400" y="${y}" text-anchor="middle" fill="${color}" font-family="DejaVu Sans Mono" font-size="15" xml:space="preserve">${line}</text>`;
+const panel = `<rect x="0.5" y="0.5" width="799" height="63" rx="12" fill="#081221" fill-opacity=".93" stroke="#BFD9EE" stroke-opacity=".34"/>`;
+const line2 = helpLine('E  Edit boot options    C  GRUB console    Esc  Back from a submenu',51,'#BCD1E7');
+png('help-panel.png',800,64,panel+helpLine('Up / Down  Move    Enter  Select    T  Boot TV    M  More options',23,'#F0F6FF')+line2);
+png('help-panel-dual.png',800,64,panel+helpLine('Up / Down  Move    Enter  Select    T  Rooted    U  Unrooted    M  More options',23,'#F0F6FF')+line2);
+png('recovery-help-panel.png',800,35,`<rect x="0.5" y="0.5" width="799" height="34" rx="10" fill="#081221" fill-opacity=".93" stroke="#BFD9EE" stroke-opacity=".34"/>`+helpLine('Up / Down  Move    Enter  Select    E  Edit    C  Console    Esc  Back',23,'#F0F6FF'));
 png('recovery-panel_c.png',16,16,`<rect width="16" height="16" fill="#081221" fill-opacity=".94"/>`);
 fs.rmSync(tmp,{recursive:true,force:true});
