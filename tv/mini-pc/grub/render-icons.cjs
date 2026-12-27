@@ -14,7 +14,7 @@ function png(name,w,h,body) {
   cp.execFileSync('inkscape',[svg,'--export-type=png','--export-filename='+path.join(target,name)],{stdio:'ignore'});
 }
 const defs = [
-  ['arc-tv','Android TV','BOOT SYSTEM','#63F0D1','<rect x="7" y="9" width="38" height="28" rx="4"/><path d="M17 45h18M26 37v8"/><path d="M22 16l12 7-12 7z" fill="currentColor" stroke="none"/>'],
+  ['arc-tv','Android TV','ROOTED / BOOT SYSTEM','#63F0D1','<rect x="7" y="9" width="38" height="28" rx="4"/><path d="M17 45h18M26 37v8"/><path d="M22 16l12 7-12 7z" fill="currentColor" stroke="none"/>'],
   ['arc-fullscreen','Android TV','UNROOTED','#8BB5FF','<path d="M26 5 44 12v15c0 10-7 16-18 22C15 43 8 37 8 27V12z"/><rect x="18" y="23" width="16" height="13" rx="3"/><path d="M21 23v-5a5 5 0 0 1 10 0v5"/>'],
   ['arc-more','More options','RECOVERY &amp; SETTINGS','#FFD173','<rect x="7" y="7" width="15" height="15" rx="4" fill="currentColor" stroke="none"/><rect x="30" y="7" width="15" height="15" rx="4" fill="currentColor" stroke="none"/><rect x="7" y="30" width="15" height="15" rx="4" fill="currentColor" stroke="none"/><rect x="30" y="30" width="15" height="15" rx="4"/>'],
   ['arc-recovery','Recovery','BOOT TOOLS','#FF8DAE','<path d="M9 19a18 18 0 1 1 0 14M9 19V7m0 12h12"/><path d="M26 17v17m-8-8h16"/>'],
