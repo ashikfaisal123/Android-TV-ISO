@@ -4,7 +4,7 @@ on:
   push:
     paths: ['tv/**', '.github/workflows/candidate.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -40,6 +40,7 @@ jobs:
       - name: Build single hybrid test ISO
         run: |
           if [[ "$GITHUB_REF_NAME" == release/rooted-* ]]; then
+            mkdir -p work
             install -m 0644 tv/mini-pc/maintenance/* work/
           fi
           bash tv/build.sh
@@ -52,15 +53,41 @@ jobs:
           cmp tv/mini-pc/arc-tv.apk evidence/arc-tv.apk
           sha256sum evidence/arc-tv.apk | tee evidence/arc-payload.sha256
           grep -q '^arcticons staged' evidence/apps.txt
+      - name: Verify the public Lenovo profile
+        if: github.ref_name == 'release/rooted-lenovo'
+        run: |
+          debugfs -R 'dump /system/etc/tv-apks/lenovo-profile/packages.txt evidence/iso-packages.txt' work/system.img
+          cmp evidence/captured-packages.txt evidence/iso-packages.txt
+          debugfs -R 'dump /system/etc/tv-apks/lenovo-profile/profile/prefs.xml evidence/iso-profile.xml' work/system.img
+          cmp work/lenovo-profile/profile/prefs.xml evidence/iso-profile.xml
+          for obsolete in monet minimalist-icons projectivy-icons; do
+            debugfs -R "stat /system/etc/tv-apks/$obsolete.apk" work/system.img 2>&1 | grep -F 'File not found'
+          done
       - name: Install to a virtual disk and verify two boots without the ISO
         if: "!startsWith(github.ref_name, 'release/rooted-')"
         run: bash tv/install-ci.sh
       - name: Upload one raw ISO for permanent installation
+        id: raw-iso
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           path: Android-TV-Intel-Installer.iso
           archive: false
           retention-days: 30
+      - name: Publish the verified Lenovo installer
+        if: github.ref_name == 'release/rooted-lenovo'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAW_URL: ${{ steps.raw-iso.outputs.artifact-url }}
+        run: |
+          out=$(mktemp -d)
+          split --bytes=1800M --numeric-suffixes=1 Android-TV-Intel-Installer.iso "$out/Android-TV-Intel-Installer.iso.part"
+          cp evidence/sha256.txt "$out/Android-TV-Intel-Installer.iso.sha256"
+          cp tv/Join-Lenovo-ISO.ps1 "$out/"
+          printf '%s\n' "Public Lenovo profile with Arc, captured application packages, wallpaper and muted looping videos. Signed-in accounts and device credentials are excluded." "" "Single ISO from the verified workflow: $RAW_URL (available while the workflow artifact is retained)." "" "For a permanent download, put every ISO part, the checksum, and Join-Lenovo-ISO.ps1 in one folder and run the script. Use the resulting .iso in Rufus." > "$out/release-notes.md"
+          tag="rooted-lenovo-${GITHUB_RUN_ID}"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Android TV ISO · Lenovo profile" --notes-file "$out/release-notes.md" --draft
+          gh release upload "$tag" "$out"/Android-TV-Intel-Installer.iso.part* "$out/Android-TV-Intel-Installer.iso.sha256" "$out/Join-Lenovo-ISO.ps1" "$GITHUB_WORKSPACE/evidence/iso-packages.txt"
+          gh release edit "$tag" --draft=false --latest
       - name: Collect verification records
         if: always()
         uses: actions/upload-artifact@v4

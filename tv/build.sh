@@ -19,9 +19,24 @@ target="$mountdir/system/etc/tv-apks"
 sudo mkdir -p "$target"
 profile=../tv/mini-pc
 sudo install -m 0644 "$profile/arc-tv.apk" "$target/arc-tv.apk"
-sudo install -m 0644 "$profile/arc-icon-match-shortcut.apk" "$target/arc-icon-match-shortcut.apk"
-sudo install -d -m 0755 "$target/arc-wallpapers"
-sudo install -m 0644 "$profile"/wallpapers/*.jpg "$target/arc-wallpapers/"
+if [[ -f "$profile/public-profile.tsv" ]]; then
+    IFS=$'\t' read -r payload_url payload_hash < "$profile/public-profile.tsv"
+    curl -fL --retry 3 --max-time 600 "$payload_url" -o lenovo-profile.tar.gz
+    echo "$payload_hash  lenovo-profile.tar.gz" | sha256sum -c -
+    mkdir -p lenovo-profile
+    tar -xzf lenovo-profile.tar.gz -C lenovo-profile --no-same-owner --no-same-permissions
+    test -s lenovo-profile/profile/prefs.xml
+    test -s lenovo-profile/apks/com.donnnno.arcticons/base.apk
+    sudo cp -R lenovo-profile "$target/"
+    sudo install -m 0644 "$profile/apply-public-profile.sh" "$target/"
+    sudo install -m 0644 "$profile/install-public-apps.sh" "$target/"
+    cp lenovo-profile/packages.txt ../evidence/captured-packages.txt
+    echo 'arcticons staged from Lenovo profile' >> ../evidence/apps.txt
+else
+    sudo install -m 0644 "$profile/arc-icon-match-shortcut.apk" "$target/arc-icon-match-shortcut.apk"
+    sudo install -d -m 0755 "$target/arc-wallpapers"
+    sudo install -m 0644 "$profile"/wallpapers/*.jpg "$target/arc-wallpapers/"
+fi
 sudo install -m 0644 "$profile/install-grub.sh" "$target/install-grub.sh"
 sudo install -m 0644 "$profile/seed-arc-banners.sh" "$target/seed-arc-banners.sh"
 sudo install -d -m 0755 "$target/grub-theme" "$target/arc-banners"
@@ -40,6 +55,7 @@ else
     cp "$profile/media_codecs.xml" media-codecs-merged.xml
 fi
 sudo install -m 0644 media-codecs-merged.xml "$codec"
+if [[ ! -f "$profile/public-profile.tsv" ]]; then
 while IFS=$'\t' read -r name url digest; do
     # F-Droid already ships in the base. Preserve the publisher signature.
     [[ "$name" == org.fdroid.fdroid ]] && continue
@@ -60,12 +76,14 @@ while IFS=$'\t' read -r name url digest; do
     sudo install -m 0644 "$file" "$target/$name.apk"
     echo "$name staged ($abi)" | tee -a ../evidence/apps.txt
 done < ../tv/apps.tsv
+fi
 bash ../tv/easy-install/build.sh "$PWD/easy-installer.apk"
 sudo install -m 0644 easy-installer.apk "$target/easy-installer.bin"
 sudo install -m 0644 ../tv/easy-install/session.sh "$target/easy-session.sh"
 bash ../tv/easy-install/bundle-storage.sh storage
 sudo cp -R storage "$target/"
 sudo install -m 0644 ../tv/easy-install/storage.sh "$target/storage.sh"
+if [[ ! -f "$profile/public-profile.tsv" ]]; then
 test -s "$target/monet.apk"
 test -s "$target/minimalist-icons.apk"
 test -s "$target/projectivy-icons.apk"
@@ -78,6 +96,7 @@ while IFS=$'\t' read -r name url digest; do
 done < ../tv/wallpapers.tsv
 python3 ../tv/monet-theme.py > monet-theme.pb
 sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
+fi
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 cc -static -O2 -Wall -Wextra -Werror "$profile/arc-remote-back.c" -o arc-remote-back
 sudo install -m 0755 arc-remote-back "$target/arc-remote-back"

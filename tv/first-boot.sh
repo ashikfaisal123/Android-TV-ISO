@@ -92,20 +92,28 @@ install_apk() {
     [ "$result" = Success ] && touch "$state/$name"
 }
 
-install_apk /system/etc/tv-apks/monet.apk
-install_apk /system/etc/tv-apks/arcticons.apk
+public_profile=/system/etc/tv-apks/lenovo-profile
 install_apk /system/etc/tv-apks/arc-tv.apk
-install_apk /system/etc/tv-apks/arc-icon-match-shortcut.apk
-install_apk /system/etc/tv-apks/easy-installer.bin
-install_apk /system/etc/tv-apks/minimalist-icons.apk
-install_apk /system/etc/tv-apks/projectivy-icons.apk
+if [ ! -d "$public_profile" ]; then
+    install_apk /system/etc/tv-apks/monet.apk
+    install_apk /system/etc/tv-apks/arcticons.apk
+    install_apk /system/etc/tv-apks/arc-icon-match-shortcut.apk
+    install_apk /system/etc/tv-apks/easy-installer.bin
+    install_apk /system/etc/tv-apks/minimalist-icons.apk
+    install_apk /system/etc/tv-apks/projectivy-icons.apk
+fi
 install_optional_apps() {
-    for file in /system/etc/tv-apks/*.apk; do
-        [ "$file" = /system/etc/tv-apks/monet.apk ] && continue
-        install_apk "$file"
-    done
+    if [ -d "$public_profile" ]; then
+        /system/bin/sh /system/etc/tv-apks/install-public-apps.sh "$user" "$state"
+    else
+        for file in /system/etc/tv-apks/*.apk; do
+            [ "$file" = /system/etc/tv-apks/monet.apk ] && continue
+            install_apk "$file"
+        done
+    fi
 
-    if [ -f "$state/com.farmerbb.secondscreen.free.apk" ] && [ ! -f "$state/secondscreen" ]; then
+    if { [ -f "$state/com.farmerbb.secondscreen.free.apk" ] ||
+         [ -f "$state/lenovo-app.com.farmerbb.secondscreen.free" ]; } && [ ! -f "$state/secondscreen" ]; then
         pm grant --user "$user" com.farmerbb.secondscreen.free android.permission.WRITE_SECURE_SETTINGS &&
             touch "$state/secondscreen"
     fi
@@ -141,9 +149,16 @@ until [ "$(settings --user "$user" get secure user_setup_complete)" = 1 ]; do
     sleep 5
 done
 
-[ -f "$state/dark-glass" ] || apply_theme
+if [ -d "$public_profile" ]; then
+    /system/bin/sh /system/etc/tv-apks/apply-public-profile.sh "$user" "$state" || exit 1
+    if [ ! -f "$state/dark-glass" ]; then
+        settings --user "$user" put secure ui_night_mode 2 && touch "$state/dark-glass"
+    fi
+else
+    [ -f "$state/dark-glass" ] || apply_theme
+fi
 
-if [ ! -f "$state/arc-wallpapers" ] && [ -d "/data/media/$user" ]; then
+if [ ! -d "$public_profile" ] && [ ! -f "$state/arc-wallpapers" ] && [ -d "/data/media/$user" ]; then
     photos="/data/media/$user/Pictures/Arc-TV-Dark"
     if [ -d "$photos" ]; then
         touch "$state/arc-wallpapers"
