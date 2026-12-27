@@ -116,3 +116,7 @@ At descendant `244669b527b9662f2bf1e605c4d9853a62313681`, [preservation run 5199
 ## Upstream ISO refresh preflight, 2026-12-26
 
 The newer CapivaOS `lineage-pc-combined-20261226-1213.iso` also fails the production gate. The 2,873,264,128-byte download independently hashed to `759ed048b8fedf74a4c9d018f58d7460116050dd51b56cb94d809280fe223877`, matching the [publisher's SHA-256](https://sourceforge.net/projects/capivaos/files/android-17/lineage-pc-combined-20261226-1213.iso/download). Read-only inspection found Android 17 / SDK 37 with build fingerprint `LineageOS/lineage_pc_x86_64/pc_x86_64:17/CP2A.260605.016/202612261213:userdebug/test-keys`, permissive SELinux arguments in GRUB, and bundled `adb_root` and `pc-rootd` binaries. This was an offline check. The enforcing Android 17 PC `user` payload and installed validation remain pending.
+
+## Separate rooted Lenovo profile build, 2026-12-27
+
+The `release/rooted-lenovo` branch at `cd5aa96cab7b9c3a5e0ebbdc3eaf3a01bb37a19a` packages Arc 2.1.42 (version code 4252) and a public Lenovo profile. [CI run 52129641124](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/52129641124) passed boot catalog, firmware launch, packaged-launcher verification, and a comparison of the baked package manifest against its input. The published package manifest does not list AK47Sports. CI skipped the installed two-boot test for this image. This separate rooted build adds no physical Lenovo or production-unrooted result to the dual-boot audit.
