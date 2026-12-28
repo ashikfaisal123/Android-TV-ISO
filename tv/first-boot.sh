@@ -162,6 +162,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             if [ -n "$icon_match_activity" ]; then
                 echo 'TVTEST Arc Icon Match signature permission=granted'
                 printf '%s\n' "$icon_match_activity"
+                input -d 0 keyevent KEYCODE_BACK
                 input -d 0 keyevent KEYCODE_HOME
             else
                 echo 'TVTEST Arc Icon Match signature permission=denied'
@@ -215,14 +216,23 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         resumed=
         for _ in $(seq 1 40); do
             resumed=$(dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity')
-            case "$resumed" in *local.minipc.arc/*) break;; esac
+            case "$resumed" in *local.minipc.arc/com.omeda.arc.MainActivity*) break;; esac
             sleep 3
         done
         printf '%s\n' "$resumed"
+        case "$resumed" in *local.minipc.arc/com.omeda.arc.MainActivity*) echo 'TVTEST Arc Home resumed';; *) echo 'TVTEST Arc Home not resumed'; echo TVINSTALL_FAILED; exit 1;; esac
         cmd uimode night
         echo "TVTEST root build=$(getprop ro.build.type) selinux=$(getenforce)"
         # Shell su diagnostic only: not an ordinary-app root-approval test.
-        timeout 15 su -c id 2>&1 || true
+        if command -v su >/dev/null 2>&1 && su_result=$(timeout 15 su -c id 2>&1); then
+            printf '%s\n' "$su_result"
+            case "$su_result" in *'uid=0(root)'*) echo 'TVTEST shell su UID 0 verified';;
+                *) echo 'TVTEST shell su did not return UID 0'; echo TVINSTALL_FAILED; exit 1;; esac
+        else
+            echo "TVTEST shell su unavailable or failed: ${su_result:-su not in PATH}"
+            echo TVINSTALL_FAILED
+            exit 1
+        fi
         if ! /system/bin/sh /system/etc/tv-apks/verify-public-profile.sh "$user" "$state"; then
             echo TVINSTALL_FAILED
             exit 1

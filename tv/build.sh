@@ -142,6 +142,15 @@ truncate -s "+$extra_bytes" system.img
 sudo e2fsck -pf system.img || [[ $? == 1 ]]
 sudo resize2fs system.img
 sudo mount -o loop system.img "$mountdir"
+# This stock-system-only installer does not patch the kernel or ramdisk. A root
+# manager APK or adb_root alone is not a working ordinary-app root provider.
+# Check before spending an hour installing an image known to lack runtime su.
+sudo find "$mountdir" \( -type f -o -type l \) \( -path '*/bin/su' -o -path '*/xbin/su' -o -path '*/bin/pc-rootd' -o -path '*/bin/magisk' -o -path '*/bin/magiskinit' -o -path '*/bin/ksud' -o -path '*/bin/apd' \) -printf '%P\n' | sort | tee ../evidence/root-provider-preflight.txt
+if [[ ! -s ../evidence/root-provider-preflight.txt ]]; then
+    echo 'ROOT_BASE_BLOCKED: no system root-provider binary; supply a verified compatible rooted Android 17 PC base. A manager APK, userdebug or adb_root alone does not qualify.' | tee -a ../evidence/root-provider-preflight.txt >&2
+    exit 1
+fi
+echo 'Root provider file present; runtime su and ordinary-app approval still require validation.' | tee -a ../evidence/root-provider-preflight.txt
 sudo find "$mountdir" -type f \( -iname '*iwlwifi*' -o -iname 'iwlmvm*' -o -iname 'iwldvm*' -o -iname 'i915*' -o -iname 'xe.ko*' -o -iname '*drv_video*' -o -name 'media_codecs*.xml' -o -iname '*iris*' -o -iname '*crocus*' -o -iname '*vulkan.intel*' \) -printf '%P\n' | sort | tee ../evidence/intel-inventory.txt
 target="$mountdir/system/etc/tv-apks"
 sudo mkdir -p "$target"

@@ -102,7 +102,7 @@ run_guest() {
     done
     if [[ "$success" == 0 && "$phase" == installed-* ]]; then
         if [[ "$screenshot" == 1 ]]; then
-            python3 tv/capture-vm-display.py work/install-guest.pid evidence/rooted-home.ppm
+            /usr/bin/python3 tv/capture-vm-display.py work/install-guest.pid evidence/rooted-home.ppm
         fi
         for _ in {1..45}; do
             if ! kill -0 "$wrapper" 2>/dev/null; then
@@ -237,7 +237,8 @@ sync
 # No CD-ROM, direct kernel, or initrd appears in these two invocations.
 run_guest installed-boot TVTEST_END
 grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
-grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.txt
+grep -F 'TVTEST Arc Home resumed' evidence/installed-boot-serial.txt
+grep -F 'TVTEST shell su UID 0 verified' evidence/installed-boot-serial.txt
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
     grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
     grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-boot-serial.txt
@@ -246,7 +247,7 @@ run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
 grep -E 'Physical size: [0-9]+x[0-9]+' evidence/installed-reboot-serial.txt
 if grep -q 'Override size:' evidence/installed-reboot-serial.txt; then exit 1; fi
-grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Arc Home resumed' evidence/installed-reboot-serial.txt
 grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
 grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -E "TVTEST Arc versionCode=$arc_version([^0-9]|$)" evidence/installed-reboot-serial.txt
@@ -259,7 +260,7 @@ for phase in installed-boot installed-reboot; do
     grep -E "TVTEST Arc versionCode=$expected_arc_version([^0-9]|$)" "evidence/$phase-serial.txt"
     grep -F 'TVTEST Android release=17 sdk=37' "evidence/$phase-serial.txt"
     grep -F 'TVTEST root build=userdebug selinux=Permissive' "evidence/$phase-serial.txt"
-    grep -F 'uid=0(root)' "evidence/$phase-serial.txt"
+    grep -F 'TVTEST shell su UID 0 verified' "evidence/$phase-serial.txt"
 done
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
     bash tv/capture-unrooted-boot.sh "$disk" "$esp"
