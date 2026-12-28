@@ -91,9 +91,16 @@ attrs = manifest[root.end():]
 attrs = re.split(r"(?m)^\s*E: ", attrs, maxsplit=1)[0]
 package = re.search(r'(?m)^\s*A: package="([^"]+)"', attrs)
 version = re.search(r"(?m)^\s*A: android:versionCode(?:\([^)]*\))?=\(type 0x10\)(0x[0-9a-fA-F]+|[0-9]+)", attrs)
-if not package or package.group(1) != sys.argv[2] or not version:
-    raise SystemExit("Captured package identity/version mismatch: " + sys.argv[2])
-print(int(version.group(1), 16 if version.group(1).startswith("0x") else 10))
+if not package or package.group(1) != sys.argv[2]:
+    raise SystemExit("Captured package identity mismatch: " + sys.argv[2])
+if version:
+    print(int(version.group(1), 16 if version.group(1).startswith("0x") else 10))
+elif re.search(r"(?m)^\s*A: android:versionCode(?:\(|=)", attrs):
+    raise SystemExit("Unreadable explicit versionCode: " + sys.argv[2])
+else:
+    # Android's default versionCode is 0 when the manifest has no attribute.
+    # The installed-package gate still requires versionCode=0 and exact APK bytes.
+    print(0)
 PYMANIFEST
 )
     fi
