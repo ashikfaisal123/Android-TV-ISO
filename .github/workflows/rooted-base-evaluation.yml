@@ -19,16 +19,19 @@ jobs:
           sudo apt-get install -y xorriso e2fsprogs rsync
           grep -qw erofs /proc/filesystems || sudo modprobe erofs
       - uses: actions/cache/restore@v4
+        id: source
         with:
-          path: work/rooted-base/lineage-pc-combined-20261227-1200.iso
-          key: capiva-root-bearing-20261227-ad3a84a5
+          path: work/rooted-base/lineage-pc-combined-20261227-2101.iso
+          key: capiva-root-candidate-20261227-778ccf22
+      - name: Download and verify exact publisher source
+        run: bash tools/rooted-base/evaluate.sh --fetch-only
+      - uses: actions/cache/save@v4
+        if: steps.source.outputs.cache-hit != 'true'
+        with:
+          path: work/rooted-base/lineage-pc-combined-20261227-2101.iso
+          key: capiva-root-candidate-20261227-778ccf22
       - name: Verify official rooted payload and lossless ext4 conversion
         run: bash tools/rooted-base/evaluate.sh
-      - uses: actions/cache/save@v4
-        if: success()
-        with:
-          path: work/rooted-base/lineage-pc-combined-20261227-1200.iso
-          key: capiva-root-bearing-20261227-ad3a84a5
       - name: Retain text-only evaluation evidence
         if: always()
         uses: actions/upload-artifact@v4

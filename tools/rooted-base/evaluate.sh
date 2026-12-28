@@ -7,17 +7,24 @@ mkdir -p work/rooted-base evidence/rooted-base
 work=$(realpath work/rooted-base)
 evidence=$(realpath evidence/rooted-base)
 stamp="v$(date -u +%Y%m%d-%H%M%SZ)"
-upstream='lineage-pc-combined-20261227-1200.iso'
+upstream='lineage-pc-combined-20261227-2101.iso'
 url="https://downloads.sourceforge.net/project/capivaos/android-17/$upstream"
-digest='ad3a84a52160823a4118558cd648e7576d7cc9100b28139ecd68eefa374a398a'
+digest='778ccf22618f1760e43f1900344319d28f2524b98cc3c1286146f3ba17b18eec'
 printf 'evaluation_version=%s\nsource_commit=%s\nupstream_filename=%s\nupstream_sha256=%s\nupstream_source_commit=unknown\n' \
     "$stamp" "$GITHUB_SHA" "$upstream" "$digest" > "$evidence/provenance.txt"
 iso="$work/$upstream"
 if [[ ! -s "$iso" ]]; then
-    curl -fL --retry 3 --max-time 1200 "$url" -o "$iso.partial"
+    if ! curl -fL --retry 3 --max-time 1200 "$url" -o "$iso.partial"; then
+        rm -f "$iso.partial"
+        # The publisher also advertises a rotating "latest" mirror. Accept
+        # it ONLY if the download still matches the exact dated digest.
+        curl -fL --retry 3 --max-time 1200 'https://download.capivapp.com.br/ISO/lineageos-pc-latest.iso' -o "$iso.partial"
+    fi
+    printf '%s  %s\n' "$digest" "$iso.partial" | sha256sum -c -
     mv "$iso.partial" "$iso"
 fi
 printf '%s  %s\n' "$digest" "$iso" | sha256sum -c - | tee "$evidence/upstream-verified.txt"
+if [[ "${1:-}" == --fetch-only ]]; then exit 0; fi
 xorriso -indev "$iso" -report_el_torito plain -report_system_area plain > "$evidence/boot-layout.txt" 2>&1
 for file in system.img kernel initrd.img; do
     xorriso -osirrox on -indev "$iso" -extract "/lineage/$file" "$work/$file"
