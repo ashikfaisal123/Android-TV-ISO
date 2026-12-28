@@ -12,6 +12,13 @@ entries { recovery[++lines] = $0 }
 copying {
     line = $0
     if (!primary) sub(/ *\{$/, " --class arc-tv --hotkey=t {", line)
+    # This one dedicated TV entry uses the upstream-supported PcRoot provider.
+    # Leave the saved original and every recovery entry byte-for-byte unchanged.
+    if (line ~ /^[[:space:]]+linux[[:space:]]/) {
+        if (line ~ /(^|[[:space:]])pc[.]ksu=[^[:space:]]+/)
+            sub(/pc[.]ksu=[^[:space:]]+/, "pc.ksu=0", line)
+        else line = line " pc.ksu=0"
+    }
     primary = primary line "\n"
     if ($0 == "}") copying = 0
 }

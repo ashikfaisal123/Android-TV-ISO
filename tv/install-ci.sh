@@ -208,6 +208,7 @@ mdir -i "$esp" ::/EFI/LineageOS/grub.cfg.before-arc-theme
 grep -Fx 'set timeout=15' work/installed-grub.cfg
 grep -E '^submenu "More boot options" --class arc-more --hotkey=m ' work/installed-grub.cfg
 grep -E 'linux[[:space:]].*pc.src=AndroidTV .*pc.id=' work/installed-grub.cfg
+awk '/^[[:space:]]+linux[[:space:]]/ {print; exit}' work/installed-grub.cfg | grep -Eq '(^|[[:space:]])pc[.]ksu=0([[:space:]]|$)'
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
     tr -d '\r' < evidence/install-serial.txt | grep -Fx 'TVINSTALL_DUAL_BOOT_OK'
     grep -E '^menuentry "Android TV \(Unrooted\)" .*--id lineage-[0-9a-f]{16}' work/installed-grub.cfg
@@ -230,7 +231,7 @@ fi
 bash tv/check-installed-grub.sh "$disk"
 test_args="loglevel=6 androidboot.tvtest=1 androidboot.tvpersisttest=1 console=ttyS0,115200"
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then test_args+=" androidboot.tvvisualonly=1"; fi
-sed -E "/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet\$//; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/\$/ $test_args/" work/installed-grub.cfg > work/test-grub.cfg
+sed -E "/^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/ quiet([[:space:]]|\$)/\1/; /^[[:space:]]*linux[[:space:]].*pc.src=AndroidTV /s/\$/ $test_args/" work/installed-grub.cfg > work/test-grub.cfg
 mcopy -o -i "$esp" work/test-grub.cfg ::/EFI/LineageOS/grub.cfg
 sync
 
@@ -239,12 +240,19 @@ run_guest installed-boot TVTEST_END
 grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
 grep -F 'TVTEST Arc Home resumed' evidence/installed-boot-serial.txt
 grep -F 'TVTEST shell su UID 0 verified' evidence/installed-boot-serial.txt
+grep -F 'TVROOT manager root switch enabled through UI' evidence/installed-boot-serial.txt
+grep -F 'TVROOT app approval prompt accepted through UI' evidence/installed-boot-serial.txt
+grep -F 'TVTEST ordinary-app root UID 0 approved' evidence/installed-boot-serial.txt
+grep -F 'TVTEST Arc Home resumed after root test' evidence/installed-boot-serial.txt
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
     grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
     grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-boot-serial.txt
 fi
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST ordinary-app root UID 0 persisted' evidence/installed-reboot-serial.txt
+grep -F 'TVTEST Arc Home resumed after root test' evidence/installed-reboot-serial.txt
+if grep -Fq 'TVROOT app approval prompt accepted through UI' evidence/installed-reboot-serial.txt; then exit 1; fi
 grep -E 'Physical size: [0-9]+x[0-9]+' evidence/installed-reboot-serial.txt
 if grep -q 'Override size:' evidence/installed-reboot-serial.txt; then exit 1; fi
 grep -F 'TVTEST Arc Home resumed' evidence/installed-reboot-serial.txt

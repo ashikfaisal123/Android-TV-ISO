@@ -202,6 +202,11 @@ bash ../tv/easy-install/bundle-storage.sh storage
 sudo cp -R storage "$target/"
 sudo install -m 0644 ../tv/easy-install/storage.sh "$target/storage.sh"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
+if [[ "${TV_CI_ROOT_PROBE:-0}" == 1 ]]; then
+    bash ../tv/root-probe/build.sh "$PWD/ci-root-probe.apk"
+    sudo install -m 0644 ci-root-probe.apk "$target/ci-root-probe.apk"
+    sudo install -m 0644 ../tv/root-probe/test.sh "$target/ci-root-test.sh"
+fi
 cc -static -O2 -Wall -Wextra -Werror "$profile/arc-remote-back.c" -o arc-remote-back
 sudo install -m 0755 arc-remote-back "$target/arc-remote-back"
 sudo install -m 0644 "$profile/arc-remote-back.sh" "$target/arc-remote-back.sh"

@@ -29,6 +29,7 @@ cp -R "$stage/icons" arc-tv.new/theme/
 cat "$stage/installed-header.cfg" > grub.cfg.arc-new
 awk -f "$stage/installed-menu.awk" grub.cfg.before-arc-theme >> grub.cfg.arc-new
 grep -Eq '^[[:space:]]+linux .*pc.src=AndroidTV .*pc.id=' grub.cfg.arc-new
+awk '/^[[:space:]]+linux[[:space:]]/ {print; exit}' grub.cfg.arc-new | grep -Eq '(^|[[:space:]])pc[.]ksu=0([[:space:]]|$)'
 grep -Eq '^[[:space:]]+submenu ' grub.cfg.arc-new
 mv arc-tv.new arc-tv
 sync

@@ -44,6 +44,8 @@ jobs:
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
       - name: Build single hybrid test ISO
+        env:
+          TV_CI_ROOT_PROBE: '1'
         run: bash tv/build.sh
       - name: Check boot catalog and firmware launches
         run: bash tv/boot-test.sh

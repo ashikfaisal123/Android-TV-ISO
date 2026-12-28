@@ -229,7 +229,15 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         echo "TVTEST root build=$(getprop ro.build.type) selinux=$(getenforce)"
         echo "TVTEST root provider pc.ksu=$(getprop ro.pc.ksu) pc_rootd=$(getprop init.svc.pc_rootd)"
         pm path --user "$user" org.lineageos.pcroot || true
-        # Shell su diagnostic only: not an ordinary-app root-approval test.
+        # An actual UI-approved ordinary application is mandatory in the
+        # disposable CI guest; no root grants or policy files are injected.
+        if [ "$persist_test" != 1 ] ||
+                ! /system/bin/sh /system/etc/tv-apks/ci-root-test.sh "$user" "$state" "$reboot_test"; then
+            echo 'TVTEST ordinary-app root verification failed'
+            echo TVINSTALL_FAILED
+            exit 1
+        fi
+        # Additional shell diagnostic only; the app test above is the actual approval gate.
         if command -v su >/dev/null 2>&1 && su_result=$(timeout 15 su -c id 2>&1); then
             printf '%s\n' "$su_result"
             case "$su_result" in *'uid=0(root)'*) echo 'TVTEST shell su UID 0 verified';;
