@@ -8,7 +8,7 @@ import android.os.Bundle;
 import android.widget.Toast;
 
 public final class OpenIconMatch extends Activity {
-    private static final Uri TOOL = Uri.parse("https://arc-icon-match.vartest-labo-6408.chatgpt.site/");
+    private static final Uri TOOL = Uri.parse("https://ashikfaisal123.github.io/arc-icon-match/");
 
     @Override
     protected void onCreate(Bundle state) {

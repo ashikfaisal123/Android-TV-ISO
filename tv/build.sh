@@ -5,6 +5,62 @@ if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
 fi
 mkdir -p work/apks evidence
 cd work
+profile=../tv/mini-pc
+# This delivery must use the published, sanitized Lenovo capture, not the generic preset.
+IFS=$'\t' read -r payload_url payload_hash < "$profile/public-profile.tsv"
+curl -fL --retry 3 --max-time 900 "$payload_url" -o lenovo-profile.tar.gz
+echo "$payload_hash  lenovo-profile.tar.gz" | sha256sum -c -
+rm -rf lenovo-profile
+mkdir -p lenovo-profile
+tar -xzf lenovo-profile.tar.gz -C lenovo-profile --no-same-owner --no-same-permissions
+test -s lenovo-profile/profile/prefs.xml
+test -s lenovo-profile/apks/com.donnnno.arcticons/base.apk
+test -s lenovo-profile/packages.txt
+# Do not include separately supplied private APKs; this input is the existing public capture.
+test ! -e lenovo-profile/apks/app.aksports.live
+printf '%s\n' 'da64627070c028ed2a94808af0fdc10aefba576565aff012d831c5d97caa6d63  ../tv/mini-pc/arc-tv.apk' | sha256sum -c -
+# Reconcile the captured launcher and shortcut with the pinned signed release.
+for package in local.minipc.arc local.minipc.arciconmatch; do
+    rm -rf "lenovo-profile/apks/$package"
+    mkdir -p "lenovo-profile/apks/$package"
+done
+cp "$profile/arc-tv.apk" lenovo-profile/apks/local.minipc.arc/base.apk
+cp "$profile/arc-icon-match-shortcut.apk" lenovo-profile/apks/local.minipc.arciconmatch/base.apk
+sdk_tools=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+test -x "$sdk_tools"
+"$sdk_tools" dump badging "$profile/arc-tv.apk" | grep -E "^package: name='local.minipc.arc' versionCode='4252'"
+signer="${sdk_tools%/*}/apksigner"
+"$signer" verify --print-certs "$profile/arc-tv.apk" | grep 'certificate SHA-256 digest:' > arc.cert
+"$signer" verify --print-certs "$profile/arc-icon-match-shortcut.apk" | grep 'certificate SHA-256 digest:' > shortcut.cert
+cmp arc.cert shortcut.cert
+cp arc.cert ../evidence/arc-certificate.txt
+: > lenovo-profile/expected-apps.tsv
+for directory in lenovo-profile/apks/*; do
+    package=${directory##*/}
+    test -s "$directory/base.apk"
+    badging=$("$sdk_tools" dump badging "$directory/base.apk")
+    version=$(printf '%s\n' "$badging" | sed -n "s/^package: name='$package' versionCode='\([0-9][0-9]*\)'.*/\1/p")
+    [[ "$version" =~ ^[0-9]+$ ]]
+    count=$(find "$directory" -maxdepth 1 -type f -name '*.apk' | wc -l)
+    printf '%s\t%s\t%s\n' "$package" "$version" "$count" >> lenovo-profile/expected-apps.tsv
+done
+cut -f1 lenovo-profile/expected-apps.tsv | sort > actual-packages.txt
+sort -u lenovo-profile/packages.txt > captured-packages.sorted
+cmp actual-packages.txt captured-packages.sorted
+cp lenovo-profile/expected-apps.tsv ../evidence/expected-apps.tsv
+cp lenovo-profile/packages.txt ../evidence/captured-packages.txt
+python3 - <<'PYPROFILE'
+from pathlib import Path
+import xml.etree.ElementTree as ET
+root = Path("lenovo-profile/profile")
+prefs = ET.parse(root / "prefs.xml")
+names = sorted({x.attrib["name"] for x in prefs.getroot() if "name" in x.attrib and x.attrib["name"].startswith("flutter.custom_banner_")})
+if not names:
+    raise SystemExit("No captured Arc banner assignments")
+Path("lenovo-profile/banner-keys.txt").write_text("\n".join(names) + "\n")
+PYPROFILE
+cp lenovo-profile/banner-keys.txt ../evidence/captured-banner-keys.txt
+rm -f lenovo-profile.tar.gz
 url=https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1530.iso
 if [[ ! -s base.iso ]]; then curl -fL --retry 3 --max-time 1200 "$url" -o base.iso; fi
 echo '0c86cb65f63a266043e9f3907fb7d01d792aadd8856c6b8d0871a326168252cb  base.iso' | sha256sum -c -
@@ -12,7 +68,7 @@ xorriso -osirrox on -indev base.iso -extract /lineage/system.img system.img
 mountdir=$(mktemp -d)
 trap 'if mountpoint -q "$mountdir"; then sudo umount "$mountdir"; fi; rmdir "$mountdir"' EXIT
 chmod u+w system.img
-extra_bytes=$((1600 * 1024 * 1024))
+extra_bytes=$((800 * 1024 * 1024 + $(du -sb lenovo-profile | cut -f1)))
 if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then
     for file in kernel initrd.img system.img; do
         extra_bytes=$((extra_bytes + $(stat -c %s "$TV_UNROOTED_PAYLOAD/$file")))
@@ -28,8 +84,10 @@ sudo mkdir -p "$target"
 profile=../tv/mini-pc
 sudo install -m 0644 "$profile/arc-tv.apk" "$target/arc-tv.apk"
 sudo install -m 0644 "$profile/arc-icon-match-shortcut.apk" "$target/arc-icon-match-shortcut.apk"
-sudo install -d -m 0755 "$target/arc-wallpapers"
-sudo install -m 0644 "$profile"/wallpapers/*.jpg "$target/arc-wallpapers/"
+sudo cp -R lenovo-profile "$target/"
+sudo install -m 0644 "$profile/apply-public-profile.sh" "$target/"
+sudo install -m 0644 "$profile/install-public-apps.sh" "$target/"
+sudo install -m 0644 "$profile/verify-public-profile.sh" "$target/"
 sudo install -m 0644 "$profile/install-grub.sh" "$target/install-grub.sh"
 sudo install -m 0644 "$profile/seed-arc-banners.sh" "$target/seed-arc-banners.sh"
 sudo install -d -m 0755 "$target/grub-theme" "$target/arc-banners"
@@ -53,46 +111,17 @@ else
     cp "$profile/media_codecs.xml" media-codecs-merged.xml
 fi
 sudo install -m 0644 media-codecs-merged.xml "$codec"
-while IFS=$'\t' read -r name url digest; do
-    # F-Droid already ships in the base. Preserve the publisher signature.
-    [[ "$name" == org.fdroid.fdroid ]] && continue
-    file="apks/$name.apk"
-    curl -A 'Mozilla/5.0' -fsSL --retry 3 --max-time 300 "$url" -o "$file" || {
-        [[ "$url" == https://f-droid.org/repo/* ]] || exit 1
-        curl -fsSL --retry 2 "https://ftp.fau.de/fdroid/repo/${url##*/}" -o "$file"
-    }
-    echo "$digest  $file" | sha256sum -c -
-    abi=$(unzip -Z1 "$file" | awk -F/ '$1=="lib"{print $2}' | sort -u | xargs)
-    if [[ -n "$abi" && " $abi " != *' x86_64 '* ]] &&
-        [[ "$name" != smarttube || " $abi " != *' x86 '* ]]; then
-        echo "$name skipped: $abi" | tee -a ../evidence/apps.txt
-        continue
-    fi
-    sudo install -m 0644 "$file" "$target/$name.apk"
-    echo "$name staged ($abi)" | tee -a ../evidence/apps.txt
-done < ../tv/apps.tsv
 bash ../tv/easy-install/build.sh "$PWD/easy-installer.apk"
 sudo install -m 0644 easy-installer.apk "$target/easy-installer.bin"
 sudo install -m 0644 ../tv/easy-install/session.sh "$target/easy-session.sh"
 bash ../tv/easy-install/bundle-storage.sh storage
 sudo cp -R storage "$target/"
 sudo install -m 0644 ../tv/easy-install/storage.sh "$target/storage.sh"
-test -s "$target/monet.apk"
-test -s "$target/minimalist-icons.apk"
-test -s "$target/projectivy-icons.apk"
-sudo install -d -m 0755 "$target/wallpapers"
-while IFS=$'\t' read -r name url digest; do
-    curl -fsSL --retry 3 --max-time 120 "$url" -o wallpaper.tmp
-    echo "$digest  wallpaper.tmp" | sha256sum -c -
-    sudo install -m 0644 wallpaper.tmp "$target/wallpapers/$name"
-    echo "$digest  $name" >> ../evidence/wallpapers.sha256
-done < ../tv/wallpapers.tsv
-python3 ../tv/monet-theme.py > monet-theme.pb
-sudo install -m 0644 monet-theme.pb "$target/monet-theme.pb"
 sudo install -m 0644 ../tv/first-boot.sh "$target/first-boot.sh"
 cc -static -O2 -Wall -Wextra -Werror "$profile/arc-remote-back.c" -o arc-remote-back
 sudo install -m 0755 arc-remote-back "$target/arc-remote-back"
 sudo install -m 0644 "$profile/arc-remote-back.sh" "$target/arc-remote-back.sh"
+sudo install -m 0644 "$profile/arc-wifi-idle.sh" "$target/arc-wifi-idle.sh"
 sudo install -m 0644 "$profile/arc-remote-back.rc" "$mountdir/system/etc/init/arc-remote-back.rc"
 sudo install -m 0644 ../tv/install-ci-guest.sh "$target/install-ci-guest.sh"
 if [[ -n "${TV_UNROOTED_PAYLOAD:-}" ]]; then

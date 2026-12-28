@@ -11,7 +11,7 @@ if [[ ! -x "$aapt" ]]; then
     exit 1
 fi
 arc_version=$("$aapt" dump badging tv/mini-pc/arc-tv.apk | sed -n "s/^package: name='local.minipc.arc' versionCode='\([0-9]\+\)'.*/\1/p")
-[[ $arc_version =~ ^[0-9]+$ ]]
+[[ "$arc_version" == 4252 ]]
 truncate -s "${TV_TEST_DISK_SIZE:-24G}" "$disk"
 # Default to exercising the actual installer on a disposable, preformatted SSD.
 # The separate UI mode also covers destructive GPT preparation via the wizard.
@@ -56,7 +56,7 @@ run_guest() {
     fi
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
     local screenshot=0
-    if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 && "$phase" == installed-reboot ]]; then
+    if [[ "$phase" == installed-reboot ]]; then
         screenshot=1
     fi
     rm -f work/install-guest.pid "$serial"
@@ -69,9 +69,9 @@ run_guest() {
         -serial file:"$serial" -pidfile work/install-guest.pid "$@" > "evidence/${phase}-qemu.txt" 2>&1 &
     local wrapper=$! success=1 clean_exit=0 attempts=0 last_state= next_input=0
     trap 'if [[ -s work/install-guest.pid ]]; then kill -KILL "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
-    local max_checks=180
+    local max_checks=480
     if [[ "$phase" == install ]]; then max_checks=300; fi
-    if [[ "$phase" == installed-reboot ]]; then max_checks=250; fi
+    if [[ "$phase" == installed-reboot ]]; then max_checks=360; fi
     for ((check=0; check<max_checks; check++)); do
         if [[ "$phase" == install && "$install_mode" == ui ]]; then
             local state
@@ -235,30 +235,28 @@ sync
 # No CD-ROM, direct kernel, or initrd appears in these two invocations.
 run_guest installed-boot TVTEST_END
 grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
-grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-boot-serial.txt
-grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-boot-serial.txt
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.txt
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" != 1 ]]; then
     grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
     grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-boot-serial.txt
-    grep -E 'Projectivy matches=[1-9][0-9]*' evidence/installed-boot-serial.txt
 fi
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
 grep -E 'Physical size: [0-9]+x[0-9]+' evidence/installed-reboot-serial.txt
 if grep -q 'Override size:' evidence/installed-reboot-serial.txt; then exit 1; fi
-grep -F 'dev.projectivy.blueprint.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-reboot-serial.txt
-grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial.txt
 grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -E "TVTEST Arc versionCode=$arc_version([^0-9]|$)" evidence/installed-reboot-serial.txt
 grep -F 'local.minipc.arciconmatch' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt
+for phase in installed-boot installed-reboot; do
+    grep -E 'TVPROFILE verified packages=30 banner_assignments=[1-9][0-9]* media=[1-9][0-9]*' "evidence/$phase-serial.txt"
+    grep -E 'TVTEST Arc versionCode=4252([^0-9]|$)' "evidence/$phase-serial.txt"
+    grep -F 'TVTEST Android release=17 sdk=37' "evidence/$phase-serial.txt"
+    grep -F 'TVTEST root build=userdebug selinux=Permissive' "evidence/$phase-serial.txt"
+    grep -F 'uid=0(root)' "evidence/$phase-serial.txt"
+done
 if [[ "${TV_EXPECT_DUAL_BOOT:-0}" == 1 ]]; then
     bash tv/capture-unrooted-boot.sh "$disk" "$esp"
 fi

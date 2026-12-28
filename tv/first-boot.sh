@@ -83,53 +83,6 @@ if [ "$installer" = 1 ]; then
     cmd package disable-user --user "$user" org.lineageos.setupwizard
     exec /system/bin/sh /system/etc/tv-apks/easy-session.sh "$user"
 fi
-install_apk() {
-    file=$1
-    name=${file##*/}
-    [ -e "$state/$name" ] && return 0
-    result=$(cmd package install -r --user "$user" -S "$(stat -c %s "$file")" < "$file" 2>&1)
-    log -t TvSetup "$name $result"
-    [ "$result" = Success ] && touch "$state/$name"
-}
-
-install_apk /system/etc/tv-apks/monet.apk
-install_apk /system/etc/tv-apks/arcticons.apk
-install_apk /system/etc/tv-apks/arc-tv.apk
-install_apk /system/etc/tv-apks/arc-icon-match-shortcut.apk
-install_apk /system/etc/tv-apks/easy-installer.bin
-install_apk /system/etc/tv-apks/minimalist-icons.apk
-install_apk /system/etc/tv-apks/projectivy-icons.apk
-install_optional_apps() {
-    for file in /system/etc/tv-apks/*.apk; do
-        [ "$file" = /system/etc/tv-apks/monet.apk ] && continue
-        install_apk "$file"
-    done
-
-    if [ -f "$state/com.farmerbb.secondscreen.free.apk" ] && [ ! -f "$state/secondscreen" ]; then
-        pm grant --user "$user" com.farmerbb.secondscreen.free android.permission.WRITE_SECURE_SETTINGS &&
-            touch "$state/secondscreen"
-    fi
-}
-
-# Seed Monet before its first launch. A configured profile belongs to the user.
-apply_theme() {
-    app=/data/user/$user/com.klevico.monet
-    dir=$app/files/datastore
-    prefs=$dir/launcher_preferences.preferences_pb
-    [ -d "$app" ] || return 1
-    if [ ! -e "$prefs" ]; then
-        owner=$(stat -c '%u:%g' "$app") || return 1
-        mkdir -p "$dir" && chown "$owner" "$app/files" "$dir" || return 1
-        cp /system/etc/tv-apks/monet-theme.pb "$dir/tv-theme.tmp" &&
-            chown "$owner" "$dir/tv-theme.tmp" && chmod 0600 "$dir/tv-theme.tmp" &&
-            restorecon -RF "$dir" && mv "$dir/tv-theme.tmp" "$prefs" || return 1
-    fi
-    # The shell command persists its caller's user; headless PCs display a separate user.
-    cmd uimode night yes &&
-        settings --user "$user" put secure ui_night_mode 2 &&
-        touch "$state/dark-glass"
-}
-
 # The setup wizard owns HOME until Android setup is complete.
 if [ "$(getprop ro.boot.tvtest)" = 1 ] &&
         [ "$(settings --user "$user" get secure user_setup_complete)" != 1 ]; then
@@ -141,35 +94,30 @@ until [ "$(settings --user "$user" get secure user_setup_complete)" = 1 ]; do
     sleep 5
 done
 
-[ -f "$state/dark-glass" ] || apply_theme
-
-if [ ! -f "$state/arc-wallpapers" ] && [ -d "/data/media/$user" ]; then
-    photos="/data/media/$user/Pictures/Arc-TV-Dark"
-    if [ -d "$photos" ]; then
-        touch "$state/arc-wallpapers"
+# Install the captured inventory before making Arc Home. CI uses this exact path.
+if [ ! -f "$state/lenovo-apps-complete" ]; then
+    if /system/bin/sh /system/etc/tv-apks/install-public-apps.sh "$user" "$state"; then
+        touch "$state/lenovo-apps-complete"
     else
-        pending="$photos.tv-seed"
-        owner=$(stat -c '%u:%g' "/data/media/$user")
-        if mkdir -p "$pending" &&
-           cp /system/etc/tv-apks/arc-wallpapers/*.jpg "$pending/" &&
-           chown -R "$owner" "$pending" &&
-           chmod 2770 "$pending" &&
-           chmod 0660 "$pending"/*.jpg &&
-           restorecon -RF "$pending" &&
-           mv "$pending" "$photos"; then
-            touch "$state/arc-wallpapers"
-            for photo in "$photos"/*.jpg; do
-                content call --user "$user" --uri content://media --method scan_file --arg "/storage/emulated/$user/Pictures/Arc-TV-Dark/${photo##*/}" >/dev/null
-            done
-        fi
+        log -t TvSetup "Lenovo application import incomplete; retry next boot"
+        [ "$(getprop ro.boot.tvtest)" != 1 ] || { echo TVINSTALL_FAILED > /dev/ttyS0; exit 1; }
     fi
+fi
+if [ ! -f "$state/lenovo-profile" ]; then
+    am force-stop --user "$user" local.minipc.arc
+    if ! /system/bin/sh /system/etc/tv-apks/apply-public-profile.sh "$user" "$state"; then
+        log -t TvSetup "Lenovo profile import failed; existing preferences preserved"
+        [ "$(getprop ro.boot.tvtest)" != 1 ] || { echo TVINSTALL_FAILED > /dev/ttyS0; exit 1; }
+    fi
+fi
+if [ ! -f "$state/dark-glass" ]; then
+    cmd uimode night yes && settings --user "$user" put secure ui_night_mode 2 && touch "$state/dark-glass"
+fi
+if [ ! -f "$state/secondscreen" ]; then
+    pm grant --user "$user" com.farmerbb.secondscreen.free android.permission.WRITE_SECURE_SETTINGS && touch "$state/secondscreen"
 fi
 
 if [ ! -f "$state/home-arc-tv" ]; then
-    if [ ! -f "$state/arc-banners" ] &&
-       /system/bin/sh /system/etc/tv-apks/seed-arc-banners.sh "$user"; then
-        touch "$state/arc-banners"
-    fi
     home=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME -p local.minipc.arc | tail -1)
     case "$home" in local.minipc.arc/*)
         cmd package set-home-activity --user "$user" "$home" &&
@@ -194,7 +142,6 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         fi
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
         echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
-        pm path --user "$user" com.hqnscl.minimalist.app
         pm path --user "$user" com.donnnno.arcticons
         pm path --user "$user" local.minipc.arciconmatch
         if [ "$reboot_test" = 1 ]; then
@@ -222,7 +169,6 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         fi
         dumpsys package local.minipc.arc | sed -n 's/^ *versionCode=\([0-9][0-9]*\).*$/TVTEST Arc versionCode=\1/p' | head -n 1
         cat /proc/version
-        pm path --user "$user" dev.projectivy.blueprint.app
         wm size
         wm get-display-windowing-mode
         cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.HOME
@@ -243,6 +189,28 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             done
             input -d 0 keyevent KEYCODE_HOME
         fi
+        if [ "$reboot_test" = 0 ]; then
+            # Local launch probes only; this VM has no network and cannot prove streaming.
+            for package in org.videolan.vlc org.smarttube.beta com.brave.browser; do
+                component=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$package" | tail -1)
+                case "$component" in "$package/"*) ;; *)
+                    component=$(cmd package resolve-activity --brief --user "$user" -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$package" | tail -1);;
+                esac
+                case "$component" in "$package/"*)
+                    am start -W --windowingMode 1 --user "$user" -n "$component"
+                    observed=not-resumed
+                    for _ in $(seq 1 15); do
+                        if dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -Fq "$package/"; then
+                            observed=resumed; break
+                        fi
+                        sleep 2
+                    done
+                    echo "TVPROFILE launch $package $observed";;
+                *) echo "TVPROFILE launch $package no-launcher";;
+                esac
+                input -d 0 keyevent KEYCODE_HOME
+            done
+        fi
         resumed=
         for _ in $(seq 1 40); do
             resumed=$(dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity')
@@ -250,24 +218,13 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             sleep 3
         done
         printf '%s\n' "$resumed"
-        launch_dir="/data/user/$user/local.minipc.arc/app_flutter"
-        for _ in $(seq 1 18); do
-            if [ -s "$launch_dir/wallpaper_rotation" ]; then
-                echo "TVTEST Arc wallpaper rotation image ready"
-                break
-            fi
-            sleep 3
-        done
-        logcat -d -s TvIcons:I | tail -8
         cmd uimode night
-        photos="/data/media/$user/Pictures/Arc-TV-Dark"
-        photo_count=$(find "$photos" -maxdepth 1 -name '*.jpg' | wc -l)
-        if [ "$photo_count" -ge 10 ]; then
-            echo "TVTEST Arc wallpaper library present"
-        fi
-        if [ -s "/data/user/$user/local.minipc.arc/app_flutter/arcticons-tv-15.4.7/com.android.settings.png" ] &&
-           grep -Fq 'name="flutter.custom_banner_com.android.settings"' "/data/user/$user/local.minipc.arc/shared_prefs/FlutterSharedPreferences.xml"; then
-            echo "TVTEST Arc Arcticons defaults present"
+        echo "TVTEST root build=$(getprop ro.build.type) selinux=$(getenforce)"
+        # Shell su diagnostic only: not an ordinary-app root-approval test.
+        timeout 15 su -c id 2>&1 || true
+        if ! /system/bin/sh /system/etc/tv-apks/verify-public-profile.sh "$user" "$state"; then
+            echo TVINSTALL_FAILED
+            exit 1
         fi
         case "$resumed" in *local.minipc.arc/*) ;; *)
             logcat -b crash -d -t 180
@@ -277,7 +234,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         echo "TVTEST_END"
     } > /dev/ttyS0 2>&1
     if [ "$persist_test" = 1 ]; then
-        if [ "$(getprop ro.boot.tvvisualonly)" = 1 ]; then
+        if [ "$(getprop ro.boot.tvvisualonly)" = 1 ] || [ -d /system/etc/tv-apks/lenovo-profile ]; then
             # Let the host record the displayed Arc Home before the CI guest powers off.
             sleep 15
         fi
@@ -286,6 +243,4 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
     fi
 fi
 
-if [ "$(getprop ro.boot.tvtest)" != 1 ]; then
-    install_optional_apps
-fi
+
