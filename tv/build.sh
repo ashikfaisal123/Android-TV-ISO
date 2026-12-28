@@ -6,6 +6,12 @@ fi
 mkdir -p work/apks evidence
 cd work
 profile=../tv/mini-pc
+build_version=${TV_BUILD_VERSION:-v$(date -u +%Y%m%d-%H%M%SZ)}
+[[ "$build_version" =~ ^v[0-9]{8}-[0-9]{6}Z$ ]]
+IFS=$'\t' read -r arc_name arc_code arc_release_stamp arc_hash arc_release_url < "$profile/arc-release.tsv"
+[[ "$arc_code" =~ ^[0-9]+$ && "$arc_release_stamp" =~ ^v[0-9]{8}-[0-9]{6}Z$ ]]
+printf 'iso_version=%s\niso_source_commit=%s\narc_version=%s\narc_version_code=%s\narc_release_stamp=%s\narc_sha256=%s\narc_release_url=%s\n' \
+    "$build_version" "${GITHUB_SHA:-unknown}" "$arc_name" "$arc_code" "$arc_release_stamp" "$arc_hash" "$arc_release_url" > ../evidence/build-version.txt
 # This delivery must use the published, sanitized Lenovo capture, not the generic preset.
 IFS=$'\t' read -r payload_url payload_hash < "$profile/public-profile.tsv"
 curl -fL --retry 3 --max-time 900 "$payload_url" -o lenovo-profile.tar.gz
@@ -18,7 +24,7 @@ test -s lenovo-profile/apks/com.donnnno.arcticons/base.apk
 test -s lenovo-profile/packages.txt
 # Do not include separately supplied private APKs; this input is the existing public capture.
 test ! -e lenovo-profile/apks/app.aksports.live
-printf '%s\n' 'da64627070c028ed2a94808af0fdc10aefba576565aff012d831c5d97caa6d63  ../tv/mini-pc/arc-tv.apk' | sha256sum -c -
+printf '%s  %s\n' "$arc_hash" "$profile/arc-tv.apk" | sha256sum -c -
 # Reconcile the captured launcher and shortcut with the pinned signed release.
 for package in local.minipc.arc local.minipc.arciconmatch; do
     rm -rf "lenovo-profile/apks/$package"
@@ -28,7 +34,7 @@ cp "$profile/arc-tv.apk" lenovo-profile/apks/local.minipc.arc/base.apk
 cp "$profile/arc-icon-match-shortcut.apk" lenovo-profile/apks/local.minipc.arciconmatch/base.apk
 sdk_tools=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
 test -x "$sdk_tools"
-"$sdk_tools" dump badging "$profile/arc-tv.apk" | grep -E "^package: name='local.minipc.arc' versionCode='4252'"
+"$sdk_tools" dump badging "$profile/arc-tv.apk" | grep -E "^package: name='local.minipc.arc' versionCode='$arc_code'"
 signer="${sdk_tools%/*}/apksigner"
 "$signer" verify --print-certs "$profile/arc-tv.apk" | grep 'certificate SHA-256 digest:' > arc.cert
 "$signer" verify --print-certs "$profile/arc-icon-match-shortcut.apk" | grep 'certificate SHA-256 digest:' > shortcut.cert
@@ -81,6 +87,7 @@ sudo mount -o loop system.img "$mountdir"
 sudo find "$mountdir" -type f \( -iname '*iwlwifi*' -o -iname 'iwlmvm*' -o -iname 'iwldvm*' -o -iname 'i915*' -o -iname 'xe.ko*' -o -iname '*drv_video*' -o -name 'media_codecs*.xml' -o -iname '*iris*' -o -iname '*crocus*' -o -iname '*vulkan.intel*' \) -printf '%P\n' | sort | tee ../evidence/intel-inventory.txt
 target="$mountdir/system/etc/tv-apks"
 sudo mkdir -p "$target"
+sudo install -m 0644 ../evidence/build-version.txt "$target/build-version.txt"
 profile=../tv/mini-pc
 sudo install -m 0644 "$profile/arc-tv.apk" "$target/arc-tv.apk"
 sudo install -m 0644 "$profile/arc-icon-match-shortcut.apk" "$target/arc-icon-match-shortcut.apk"

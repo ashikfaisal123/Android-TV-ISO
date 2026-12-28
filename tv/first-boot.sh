@@ -140,6 +140,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             fi
             sync
         fi
+        cat /system/etc/tv-apks/build-version.txt
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
         echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
         pm path --user "$user" com.donnnno.arcticons
