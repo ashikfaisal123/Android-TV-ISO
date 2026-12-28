@@ -50,12 +50,11 @@ run_guest() {
     local phase=$1 marker=$2
     shift 2
     local serial="evidence/${phase}-serial.txt" cores=4
-    # First boot includes ART compilation and needs parallelism in TCG.
-    # Restrict only the disk reboot that reproduced the scheduler panic.
-    if [[ "${accel[1]}" == tcg && "$phase" == installed-reboot ]]; then
-        cores=2
-        accel=(-accel tcg,thread=single -cpu max)
-    fi
+    # Use the same virtual CPU topology and acceleration for both detached
+    # installed boots. The two-vCPU single-thread workaround was for an
+    # older kernel; with the newer 7.2.15 base it repeatedly hit framework
+    # watchdogs on reboot, whereas the first four-vCPU boot completed.
+    # Preserve the real root, persistence and application test gates.
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
     local screenshot=0
     if [[ "$phase" == installed-reboot ]]; then
@@ -73,7 +72,6 @@ run_guest() {
     trap 'if [[ -s work/install-guest.pid ]]; then kill -KILL "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     local max_checks=480
     if [[ "$phase" == install ]]; then max_checks=300; fi
-    if [[ "$phase" == installed-reboot ]]; then max_checks=360; fi
     for ((check=0; check<max_checks; check++)); do
         if [[ "$phase" == install && "$install_mode" == ui ]]; then
             local state
@@ -115,6 +113,12 @@ run_guest() {
             echo "$phase did not shut down normally"
             success=1
         fi
+    fi
+    # A failed detached boot stays a failed test. Capture the visible state
+    # before terminating the disposable guest when it is still running.
+    if [[ "$success" != 0 && "$phase" == installed-* && -s work/install-guest.pid ]]; then
+        timeout 20 /usr/bin/python3 tv/capture-vm-display.py work/install-guest.pid "evidence/${phase}-failure.ppm" \
+            > "evidence/${phase}-failure-display.txt" 2>&1 || true
     fi
     if [[ -s work/install-guest.pid ]]; then kill -KILL "$(cat work/install-guest.pid)" 2>/dev/null || true; fi
     wait "$wrapper" || true
