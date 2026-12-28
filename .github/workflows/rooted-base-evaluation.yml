@@ -1,0 +1,38 @@
+name: Evaluate official root-bearing Android 17 PC base
+on:
+  workflow_dispatch:
+  push:
+    branches: ['sync/mini-pc-tv-profile']
+    paths: ['tools/rooted-base/**', '.github/workflows/rooted-base-evaluation.yml']
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare read-only inspection tools
+        run: |
+          if [ "$(df --output=avail -BG . | tail -1 | tr -dc 0-9)" -lt 24 ]; then sudo rm -rf /usr/share/dotnet /opt/ghc; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y xorriso e2fsprogs rsync
+          grep -qw erofs /proc/filesystems || sudo modprobe erofs
+      - uses: actions/cache/restore@v4
+        with:
+          path: work/rooted-base/lineage-pc-combined-20261227-1200.iso
+          key: capiva-root-bearing-20261227-ad3a84a5
+      - name: Verify official rooted payload and lossless ext4 conversion
+        run: bash tools/rooted-base/evaluate.sh
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: work/rooted-base/lineage-pc-combined-20261227-1200.iso
+          key: capiva-root-bearing-20261227-ad3a84a5
+      - name: Retain text-only evaluation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rooted-base-evaluation-evidence
+          path: evidence/rooted-base/*.txt
+          if-no-files-found: warn
