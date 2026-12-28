@@ -36,10 +36,23 @@ sdk_tools=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail
 test -x "$sdk_tools"
 "$sdk_tools" dump badging "$profile/arc-tv.apk" | grep -E "^package: name='local.minipc.arc' versionCode='$arc_code'"
 signer="${sdk_tools%/*}/apksigner"
-"$signer" verify --print-certs "$profile/arc-tv.apk" | grep 'certificate SHA-256 digest:' > arc.cert
-"$signer" verify --print-certs "$profile/arc-icon-match-shortcut.apk" | grep 'certificate SHA-256 digest:' > shortcut.cert
+# Compare actual APK signer certificate digests rather than report text.
+# In particular, a source-stamp certificate is not the APK signing certificate.
+apk_signer_digest() {
+    local apk=$1 report=$2 out=$3
+    "$signer" verify --print-certs "$apk" > "$report" || return 1
+    sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest:[[:space:]]*([[:xdigit:]]{64})[[:space:]]*$/\1/p' "$report" |
+        tr '[:upper:]' '[:lower:]' | sort -u > "$out"
+    # Fail closed for a missing or unexpected signer (including multiple distinct signers).
+    [[ $(wc -l < "$out") -eq 1 ]]
+}
+apk_signer_digest "$profile/arc-tv.apk" ../evidence/arc-apksigner.txt arc.cert
+apk_signer_digest "$profile/arc-icon-match-shortcut.apk" ../evidence/shortcut-apksigner.txt shortcut.cert
+printf '%s\n' '1f8ad44fd94fb3ab02094b6bf82cdab6523a81956614315d2c5f15dc8dd09cf6' > expected-arc.cert
+cmp expected-arc.cert arc.cert
 cmp arc.cert shortcut.cert
 cp arc.cert ../evidence/arc-certificate.txt
+cp shortcut.cert ../evidence/shortcut-certificate.txt
 : > lenovo-profile/expected-apps.tsv
 for directory in lenovo-profile/apks/*; do
     package=${directory##*/}
