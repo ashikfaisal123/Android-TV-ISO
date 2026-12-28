@@ -1,10 +1,13 @@
 $ErrorActionPreference = 'Stop'
-$name = 'Android-TV-Lenovo-Verified.iso'
+$checksums = @(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter 'Android-TV-Lenovo-*.iso.sha256' |
+    Where-Object Name -Match '^Android-TV-Lenovo-(?:v[0-9]{8}T[0-9]{6}Z|Verified)\.iso\.sha256$')
+if ($checksums.Count -ne 1) { throw 'Keep one build and its checksum in this folder.' }
+$name = $checksums[0].BaseName
 $destination = Join-Path $PSScriptRoot $name
 $parts = @(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter "$name.part*" |
     Where-Object Name -Match '\.part[0-9]+$' | Sort-Object Name)
 if ($parts.Count -lt 2) { throw 'Download all ISO parts before joining them.' }
-$checksumFile = Join-Path $PSScriptRoot "$name.sha256"
+$checksumFile = $checksums[0].FullName
 $expected = ((Get-Content -LiteralPath $checksumFile -TotalCount 1) -split '\s+')[0]
 if ($expected -notmatch '^[a-fA-F0-9]{64}$') { throw 'The ISO checksum file is invalid.' }
 if (Test-Path -LiteralPath $destination) { throw 'An ISO with this name already exists.' }
