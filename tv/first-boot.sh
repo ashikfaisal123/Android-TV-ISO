@@ -138,9 +138,12 @@ apply_theme() {
         touch "$state/dark-glass"
 }
 
-# The setup wizard owns HOME until Android setup is complete.
-if [ "$(getprop ro.boot.tvtest)" = 1 ] &&
+# A fresh Lenovo TV profile goes straight to Arc once Android unlocks its user.
+if { [ -d "$public_profile" ] || [ "$(getprop ro.boot.tvtest)" = 1 ]; } &&
         [ "$(settings --user "$user" get secure user_setup_complete)" != 1 ]; then
+    until [ "$(am get-started-user-state "$user")" = RUNNING_UNLOCKED ]; do
+        sleep 3
+    done
     settings --user "$user" put secure user_setup_complete 1
     settings put global device_provisioned 1
     cmd package disable-user --user "$user" org.lineageos.setupwizard
@@ -213,6 +216,10 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
         echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
         if [ -d "$public_profile" ]; then
+            if [ -x /system_ext/bin/su ] && [ -x /system_ext/bin/pc-rootd ] &&
+                pm path --user "$user" org.lineageos.pcroot | grep -q '^package:'; then
+                echo 'TVPUBLIC CapivaOS root manager and helper present'
+            fi
             missing=0
             while IFS= read -r package; do
                 if ! pm path --user "$user" "$package" | grep -q '^package:'; then

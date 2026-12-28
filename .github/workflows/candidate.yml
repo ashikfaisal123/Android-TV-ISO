@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     paths: ['tv/**', '.github/workflows/candidate.yml']
+concurrency:
+  group: intel-tv-installer-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -85,8 +88,16 @@ jobs:
       - name: Require root support before publishing
         if: github.ref_name == 'release/rooted-lenovo'
         run: |
-          debugfs -R 'stat /system/bin/su' work/system.img 2>&1 | tee evidence/root-helper.txt
+          grep -F 'TVPUBLIC CapivaOS root manager and helper present' evidence/installed-boot-serial.txt
+          grep -F 'TVPUBLIC CapivaOS root manager and helper present' evidence/installed-reboot-serial.txt
+          debugfs -R 'stat /system/system_ext/bin/su' work/system.img 2>&1 | tee evidence/root-helper.txt
           grep -E '^Inode: [1-9][0-9]* .*Type: (regular|symlink)' evidence/root-helper.txt
+          mkdir -p evidence/root-component-check
+          debugfs -R 'dump /system/system_ext/bin/su evidence/root-component-check/su' work/system.img
+          debugfs -R 'dump /system/system_ext/bin/pc-rootd evidence/root-component-check/pc-rootd' work/system.img
+          debugfs -R 'dump /system/system_ext/priv-app/PcRoot/PcRoot.apk evidence/root-component-check/PcRoot.apk' work/system.img
+          (cd evidence/root-component-check; sha256sum -c ../../tv/mini-pc/lenovo-root.sha256) | tee evidence/root-component-sha256.txt
+          rm evidence/root-component-check/{su,pc-rootd,PcRoot.apk}
       - name: Upload one raw ISO with a distinct Lenovo filename
         id: raw-iso
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

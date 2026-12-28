@@ -5,7 +5,22 @@ cd work
 url=https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1530.iso
 if [[ ! -s base.iso ]]; then curl -fL --retry 3 --max-time 1200 "$url" -o base.iso; fi
 echo '0c86cb65f63a266043e9f3907fb7d01d792aadd8856c6b8d0871a326168252cb  base.iso' | sha256sum -c -
-xorriso -osirrox on -indev base.iso -extract /lineage/system.img system.img
+profile=../tv/mini-pc
+boot_payload=()
+if [[ -f "$profile/original-base.tsv" ]]; then
+    mkdir -p original-base
+    while IFS=$'\t' read -r name source digest; do
+        case "$name" in kernel|initrd.img|system.img.gz.part[0-9][0-9]) ;; *) exit 1;; esac
+        curl -fL --retry 3 --max-time 900 "$source" -o "original-base/$name"
+        printf '%s  %s\n' "$digest" "original-base/$name" | sha256sum -c -
+    done < "$profile/original-base.tsv"
+    test -s original-base/kernel
+    test -s original-base/initrd.img
+    cat original-base/system.img.gz.part* | gzip -dc > system.img
+    boot_payload=(-map original-base/kernel /lineage/kernel -map original-base/initrd.img /lineage/initrd.img)
+else
+    xorriso -osirrox on -indev base.iso -extract /lineage/system.img system.img
+fi
 mountdir=$(mktemp -d)
 trap 'if mountpoint -q "$mountdir"; then sudo umount "$mountdir"; fi; rmdir "$mountdir"' EXIT
 chmod u+w system.img
@@ -17,7 +32,6 @@ sudo mount -o loop system.img "$mountdir"
 sudo find "$mountdir" -type f \( -iname '*iwlwifi*' -o -iname 'iwlmvm*' -o -iname 'iwldvm*' -o -iname 'i915*' -o -iname 'xe.ko*' -o -iname '*drv_video*' -o -name 'media_codecs*.xml' -o -iname '*iris*' -o -iname '*crocus*' -o -iname '*vulkan.intel*' \) -printf '%P\n' | sort | tee ../evidence/intel-inventory.txt
 target="$mountdir/system/etc/tv-apks"
 sudo mkdir -p "$target"
-profile=../tv/mini-pc
 sudo install -m 0644 "$profile/arc-tv.apk" "$target/arc-tv.apk"
 if [[ -f "$profile/public-profile.tsv" ]]; then
     IFS=$'\t' read -r payload_url payload_hash < "$profile/public-profile.tsv"
@@ -132,7 +146,7 @@ if [[ -s Arc-TV-Remote-Back-Update.tar ]]; then
                  -map Arc-TV-Remote-Back-Update.sha256 /arc-maintenance/Arc-TV-Remote-Back-Update.sha256
                  -map Arc-TV-Maintenance-Certificate.der /arc-maintenance/Arc-TV-Maintenance-Certificate.der)
 fi
-xorriso -indev base.iso -outdev ../Android-TV-Intel-Installer.iso -compliance iso_9660_level=3 -map grub.cfg /boot/grub/grub.cfg -map loopback.cfg /boot/grub/loopback.cfg -map system.img /lineage/system.img "${maintenance[@]}" -boot_image any replay -commit
+xorriso -indev base.iso -outdev ../Android-TV-Intel-Installer.iso -compliance iso_9660_level=3 -map grub.cfg /boot/grub/grub.cfg -map loopback.cfg /boot/grub/loopback.cfg -map system.img /lineage/system.img "${boot_payload[@]}" "${maintenance[@]}" -boot_image any replay -commit
 cd ..
 sha256sum Android-TV-Intel-Installer.iso | tee evidence/sha256.txt
 xorriso -indev Android-TV-Intel-Installer.iso -report_el_torito plain -report_system_area plain > evidence/boot-layout.txt
