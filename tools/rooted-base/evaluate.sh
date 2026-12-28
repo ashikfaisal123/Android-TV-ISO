@@ -84,6 +84,6 @@ sudo umount "$dst"
 sudo e2fsck -fn "$work/system-conversion.ext4" | tee "$evidence/ext4-check.txt"
 # Remount read-only so verification measures the on-disk conversion, not an in-flight copy.
 sudo mount -t ext4 -o loop,ro,nosuid,nodev,noexec "$work/system-conversion.ext4" "$dst"
-sudo python3 tools/rooted-base/verify-copy.py "$src" "$dst" | tee "$evidence/conversion-verification.txt"
+sudo python3 -u tools/rooted-base/verify-copy.py "$src" "$dst" 2>&1 | tee "$evidence/conversion-verification.txt"
 (cd "$work"; sha256sum system-conversion.ext4) | tee "$evidence/converted-image-sha256.txt"
 echo 'ROOTED_BASE_CONVERSION_VERIFIED (static only; no VM boot, root approval, or Lenovo test)' | tee -a "$evidence/conversion-verification.txt"
