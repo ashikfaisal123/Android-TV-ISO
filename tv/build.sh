@@ -56,21 +56,56 @@ cmp expected-arc.cert arc.cert
 cmp arc.cert shortcut.cert
 cp arc.cert ../evidence/arc-certificate.txt
 cp shortcut.cert ../evidence/shortcut-certificate.txt
-: > lenovo-profile/expected-apps.tsv
+# Inspect package identities without requiring optional icon/label resources to resolve.
+# Keep per-package diagnostics so a failed capture is identifiable, not silently skipped.
+cp lenovo-profile/packages.txt ../evidence/captured-packages.txt
+: > ../evidence/expected-apps.tsv
 for directory in lenovo-profile/apks/*; do
     package=${directory##*/}
-    test -s "$directory/base.apk"
-    badging=$("$sdk_tools" dump badging "$directory/base.apk")
-    version=$(printf '%s\n' "$badging" | sed -n "s/^package: name='$package' versionCode='\([0-9][0-9]*\)'.*/\1/p")
-    [[ "$version" =~ ^[0-9]+$ ]]
+    echo "Checking captured package: $package"
+    if [[ ! -d "$directory" || ! -s "$directory/base.apk" ]]; then
+        echo "Missing captured base APK: $package" >&2
+        exit 1
+    fi
+    report="../evidence/package-$package.badging.txt"
+    # aapt may reject optional application resources; the manifest is sufficient
+    # for the package/version gate. Actual installed bytes are checked in the VM.
+    "$sdk_tools" dump badging "$directory/base.apk" > "$report" 2>&1 || true
+    version=$(awk -F "'" -v p="$package" '$1=="package: name=" && $2==p && $3==" versionCode=" && $4 ~ /^[0-9]+$/ {print $4}' "$report")
+    if [[ ! "$version" =~ ^[0-9]+$ ]]; then
+        manifest="../evidence/package-$package.manifest.txt"
+        "$sdk_tools" dump xmltree "$directory/base.apk" AndroidManifest.xml > "$manifest" 2>&1 || {
+            echo "Cannot read captured manifest: $package; see evidence reports" >&2
+            exit 1
+        }
+        version=$(python3 - "$manifest" "$package" <<'PYMANIFEST'
+import re
+import sys
+from pathlib import Path
+manifest = Path(sys.argv[1]).read_text()
+root = re.search(r"(?m)^\s*E: manifest(?:\s|$)", manifest)
+if not root:
+    raise SystemExit("Missing root manifest")
+attrs = manifest[root.end():]
+# Only read the manifest's own attributes, not nested components.
+attrs = re.split(r"(?m)^\s*E: ", attrs, maxsplit=1)[0]
+package = re.search(r'(?m)^\s*A: package="([^"]+)"', attrs)
+version = re.search(r"(?m)^\s*A: android:versionCode(?:\([^)]*\))?=\(type 0x10\)(0x[0-9a-fA-F]+|[0-9]+)", attrs)
+if not package or package.group(1) != sys.argv[2] or not version:
+    raise SystemExit("Captured package identity/version mismatch: " + sys.argv[2])
+print(int(version.group(1), 16 if version.group(1).startswith("0x") else 10))
+PYMANIFEST
+)
+    fi
+    [[ "$version" =~ ^[0-9]+$ ]] || { echo "Unreadable captured version: $package" >&2; exit 1; }
     count=$(find "$directory" -maxdepth 1 -type f -name '*.apk' | wc -l)
-    printf '%s\t%s\t%s\n' "$package" "$version" "$count" >> lenovo-profile/expected-apps.tsv
+    [[ "$count" -ge 1 ]]
+    printf '%s\t%s\t%s\n' "$package" "$version" "$count" | tee -a ../evidence/expected-apps.tsv
 done
+cp ../evidence/expected-apps.tsv lenovo-profile/expected-apps.tsv
 cut -f1 lenovo-profile/expected-apps.tsv | sort > actual-packages.txt
 sort -u lenovo-profile/packages.txt > captured-packages.sorted
-cmp actual-packages.txt captured-packages.sorted
-cp lenovo-profile/expected-apps.tsv ../evidence/expected-apps.tsv
-cp lenovo-profile/packages.txt ../evidence/captured-packages.txt
+diff -u captured-packages.sorted actual-packages.txt
 python3 - <<'PYPROFILE'
 from pathlib import Path
 import xml.etree.ElementTree as ET
