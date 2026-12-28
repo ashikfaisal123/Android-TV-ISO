@@ -195,6 +195,9 @@ fi
 
 # Only the isolated CI guest sets this kernel boot property.
 if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
+    if [ -d "$public_profile" ]; then
+        install_optional_apps
+    fi
     {
         reboot_test=0
         if [ "$persist_test" = 1 ]; then
@@ -209,6 +212,24 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         fi
         echo "TVTEST boot_completed=$(getprop sys.boot_completed) user=$user"
         echo "TVTEST Android release=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk)"
+        if [ -d "$public_profile" ]; then
+            missing=0
+            while IFS= read -r package; do
+                if ! pm path --user "$user" "$package" | grep -q '^package:'; then
+                    echo "TVPUBLIC missing package $package"
+                    missing=1
+                fi
+            done < "$public_profile/packages.txt"
+            [ "$missing" = 1 ] || echo 'TVPUBLIC all captured packages installed'
+            app="/data/user/$user/local.minipc.arc"
+            if [ -f "$state/lenovo-profile" ] &&
+                grep -Fq 'name="flutter.home_icon_pack"' "$app/shared_prefs/FlutterSharedPreferences.xml" &&
+                [ -s "$app/app_flutter/wallpaper" ] &&
+                [ "$(find "$app/files/arc-public-media/pictures" -type f | wc -l)" -eq 11 ] &&
+                [ "$(find "$app/files/arc-public-media/videos" -type f | wc -l)" -eq 6 ]; then
+                echo 'TVPUBLIC Arc appearance and media provisioned'
+            fi
+        fi
         pm path --user "$user" com.hqnscl.minimalist.app
         pm path --user "$user" com.donnnno.arcticons
         pm path --user "$user" local.minipc.arciconmatch

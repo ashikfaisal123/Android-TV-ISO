@@ -199,20 +199,34 @@ sync
 run_guest installed-boot TVTEST_END
 grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-boot-serial.txt
-grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-boot-serial.txt
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.txt
+if [[ -f tv/mini-pc/public-profile.tsv ]]; then
+    grep -F 'TVPUBLIC all captured packages installed' evidence/installed-boot-serial.txt
+    grep -F 'TVPUBLIC Arc appearance and media provisioned' evidence/installed-boot-serial.txt
+    mcopy -i "$esp" ::/EFI/LineageOS/arc-tv/theme/night.png work/installed-night.png
+    cmp tv/mini-pc/grub/night.png work/installed-night.png
+else
+    grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-boot-serial.txt
     grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
     grep -E 'topResumedActivity.*ssdsetup/.TvLibrary' evidence/installed-boot-serial.txt
     grep -E 'Projectivy matches=[1-9][0-9]*' evidence/installed-boot-serial.txt
+fi
 run_guest installed-reboot TVTEST_END
 grep -F 'TVPERSIST saved marker found' evidence/installed-reboot-serial.txt
 grep -E 'Physical size: [0-9]+x[0-9]+' evidence/installed-reboot-serial.txt
 if grep -q 'Override size:' evidence/installed-reboot-serial.txt; then exit 1; fi
-grep -F 'dev.projectivy.blueprint.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-reboot-serial.txt
-grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
-grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
+if [[ -f tv/mini-pc/public-profile.tsv ]]; then
+    grep -F 'TVPUBLIC all captured packages installed' evidence/installed-reboot-serial.txt
+    grep -F 'TVPUBLIC Arc appearance and media provisioned' evidence/installed-reboot-serial.txt
+    ! grep -E 'package:/data/app/.*(com.hqnscl.minimalist.app|dev.projectivy.blueprint.app)' evidence/installed-reboot-serial.txt
+else
+    grep -F 'dev.projectivy.blueprint.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
+    grep -F 'com.hqnscl.minimalist.app' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
+    grep -Fi 'Night mode: yes' evidence/installed-reboot-serial.txt
+    grep -F 'TVTEST Arc wallpaper library present' evidence/installed-reboot-serial.txt
+    grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-reboot-serial.txt
+fi
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-reboot-serial.txt
 grep -F 'com.donnnno.arcticons' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
 arc_aapt=$(command -v aapt || find "${ANDROID_HOME:?Android SDK required}/build-tools" -name aapt -type f | sort -V | tail -1)
@@ -221,5 +235,4 @@ test -n "$arc_version"
 grep -F "TVTEST Arc versionCode=$arc_version" evidence/installed-reboot-serial.txt
 grep -F 'local.minipc.arciconmatch' evidence/installed-reboot-serial.txt | grep -F 'package:/data/app/'
     grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-reboot-serial.txt
-grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-reboot-serial.txt
 grep -F 'TVTEST Android release=17 sdk=37' evidence/installed-reboot-serial.txt

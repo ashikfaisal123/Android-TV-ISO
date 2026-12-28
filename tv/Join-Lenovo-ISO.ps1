@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$name = 'Android-TV-Intel-Installer.iso'
+$name = 'Android-TV-Lenovo-Verified.iso'
 $destination = Join-Path $PSScriptRoot $name
 $parts = @(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter "$name.part*" |
     Where-Object Name -Match '\.part[0-9]+$' | Sort-Object Name)
