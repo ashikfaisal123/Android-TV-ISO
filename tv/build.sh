@@ -41,10 +41,13 @@ signer="${sdk_tools%/*}/apksigner"
 apk_signer_digest() {
     local apk=$1 report=$2 out=$3
     "$signer" verify --print-certs "$apk" > "$report" || return 1
-    sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest:[[:space:]]*([[:xdigit:]]{64})[[:space:]]*$/\1/p' "$report" |
+    sed -nE 's/^(Signer #[0-9]+|V[1-4](\.[0-9]+)? Signer:|V[1-4](\.[0-9]+)? Signer #[0-9]+:) certificate SHA-256 digest:[[:space:]]*([[:xdigit:]]{64})[[:space:]]*$/\4/p' "$report" |
         tr '[:upper:]' '[:lower:]' | sort -u > "$out"
     # Fail closed for a missing or unexpected signer (including multiple distinct signers).
-    [[ $(wc -l < "$out") -eq 1 ]]
+    if [[ $(wc -l < "$out") -ne 1 ]]; then
+        echo "Expected one distinct APK signer fingerprint in $report" >&2
+        return 1
+    fi
 }
 apk_signer_digest "$profile/arc-tv.apk" ../evidence/arc-apksigner.txt arc.cert
 apk_signer_digest "$profile/arc-icon-match-shortcut.apk" ../evidence/shortcut-apksigner.txt shortcut.cert
