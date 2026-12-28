@@ -28,6 +28,7 @@ if [[ -f "$profile/public-profile.tsv" ]]; then
     test -s lenovo-profile/profile/prefs.xml
     test -s lenovo-profile/apks/com.donnnno.arcticons/base.apk
     sudo cp -R lenovo-profile "$target/"
+    sudo install -m 0644 "$profile/lenovo-arc-layout.sqlite" "$target/lenovo-profile/profile/layout.sqlite"
     sudo install -m 0644 "$profile/apply-public-profile.sh" "$target/"
     sudo install -m 0644 "$profile/install-public-apps.sh" "$target/"
     cp lenovo-profile/packages.txt ../evidence/captured-packages.txt

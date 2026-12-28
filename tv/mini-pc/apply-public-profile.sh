@@ -43,6 +43,7 @@ if [ ! -f "$state/lenovo-profile" ]; then
     done
     [ ! -f "$source/profile/wallpaper" ] ||
         seed_file "$source/profile/wallpaper" "$root/app_flutter/wallpaper"
+    seed_file "$source/profile/layout.sqlite" "$root/app_flutter/db.sqlite"
     [ ! -f "$source/profile/arc_saver_image" ] ||
         seed_file "$source/profile/arc_saver_image" "$root/files/arc_saver_image"
     [ ! -f "$source/profile/arc_saver_video" ] ||

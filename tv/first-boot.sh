@@ -225,6 +225,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             if [ -f "$state/lenovo-profile" ] &&
                 grep -Fq 'name="flutter.home_icon_pack"' "$app/shared_prefs/FlutterSharedPreferences.xml" &&
                 [ -s "$app/app_flutter/wallpaper" ] &&
+                [ -s "$app/app_flutter/db.sqlite" ] &&
                 [ "$(find "$app/files/arc-public-media/pictures" -type f | wc -l)" -eq 11 ] &&
                 [ "$(find "$app/files/arc-public-media/videos" -type f | wc -l)" -eq 6 ]; then
                 echo 'TVPUBLIC Arc appearance and media provisioned'

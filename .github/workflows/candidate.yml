@@ -65,6 +65,8 @@ jobs:
           cmp evidence/captured-packages.txt evidence/iso-packages.txt
           debugfs -R 'dump /system/etc/tv-apks/lenovo-profile/profile/prefs.xml evidence/iso-profile.xml' work/system.img
           cmp work/lenovo-profile/profile/prefs.xml evidence/iso-profile.xml
+          debugfs -R 'dump /system/etc/tv-apks/lenovo-profile/profile/layout.sqlite evidence/iso-layout.sqlite' work/system.img
+          cmp tv/mini-pc/lenovo-arc-layout.sqlite evidence/iso-layout.sqlite
           for obsolete in monet minimalist-icons projectivy-icons; do
             debugfs -R "stat /system/etc/tv-apks/$obsolete.apk" work/system.img 2>&1 | grep -F 'File not found'
           done
@@ -80,6 +82,11 @@ jobs:
             grep -oE 'Arc Launcher [0-9.]+ \(version code [0-9]+\)' tv/mini-pc/README.md | head -n 1
             sha256sum "$LENOVO_ISO_NAME" tv/mini-pc/arc-tv.apk
           } > evidence/build-version.txt
+      - name: Require root support before publishing
+        if: github.ref_name == 'release/rooted-lenovo'
+        run: |
+          debugfs -R 'stat /system/bin/su' work/system.img 2>&1 | tee evidence/root-helper.txt
+          grep -E '^Inode: [1-9][0-9]* .*Type: (regular|symlink)' evidence/root-helper.txt
       - name: Upload one raw ISO with a distinct Lenovo filename
         id: raw-iso
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
