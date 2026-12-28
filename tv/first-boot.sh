@@ -222,7 +222,13 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
         printf '%s\n' "$resumed"
         case "$resumed" in *local.minipc.arc/com.omeda.arc.MainActivity*) echo 'TVTEST Arc Home resumed';; *) echo 'TVTEST Arc Home not resumed'; echo TVINSTALL_FAILED; exit 1;; esac
         cmd uimode night
+        if ! /system/bin/sh /system/etc/tv-apks/verify-public-profile.sh "$user" "$state"; then
+            echo TVINSTALL_FAILED
+            exit 1
+        fi
         echo "TVTEST root build=$(getprop ro.build.type) selinux=$(getenforce)"
+        echo "TVTEST root provider pc.ksu=$(getprop ro.pc.ksu) pc_rootd=$(getprop init.svc.pc_rootd)"
+        pm path --user "$user" org.lineageos.pcroot || true
         # Shell su diagnostic only: not an ordinary-app root-approval test.
         if command -v su >/dev/null 2>&1 && su_result=$(timeout 15 su -c id 2>&1); then
             printf '%s\n' "$su_result"
@@ -230,10 +236,6 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
                 *) echo 'TVTEST shell su did not return UID 0'; echo TVINSTALL_FAILED; exit 1;; esac
         else
             echo "TVTEST shell su unavailable or failed: ${su_result:-su not in PATH}"
-            echo TVINSTALL_FAILED
-            exit 1
-        fi
-        if ! /system/bin/sh /system/etc/tv-apks/verify-public-profile.sh "$user" "$state"; then
             echo TVINSTALL_FAILED
             exit 1
         fi

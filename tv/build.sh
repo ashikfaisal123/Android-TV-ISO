@@ -125,10 +125,20 @@ Path("lenovo-profile/banner-keys.txt").write_text("\n".join(names) + "\n")
 PYPROFILE
 cp lenovo-profile/banner-keys.txt ../evidence/captured-banner-keys.txt
 rm -f lenovo-profile.tar.gz
-url=https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1530.iso
-if [[ ! -s base.iso ]]; then curl -fL --retry 3 --max-time 1200 "$url" -o base.iso; fi
-echo '0c86cb65f63a266043e9f3907fb7d01d792aadd8856c6b8d0871a326168252cb  base.iso' | sha256sum -c -
-xorriso -osirrox on -indev base.iso -extract /lineage/system.img system.img
+# Use the publisher ISO, its own kernel/initrd and the freshly verified ext4 conversion.
+# Never transplant only the root files into the older Android system.
+upstream=rooted-base/lineage-pc-combined-20261227-2101.iso
+upstream_digest=778ccf22618f1760e43f1900344319d28f2524b98cc3c1286146f3ba17b18eec
+printf '%s  %s\n' "$upstream_digest" "$upstream" | sha256sum -c -
+grep -Fx 'ROOTED_BASE_CONVERSION_VERIFIED (static only; no VM boot, root approval, or Lenovo test)' ../evidence/rooted-base/conversion-verification.txt
+(cd rooted-base; sha256sum -c ../../evidence/rooted-base/converted-image-sha256.txt)
+converted_hash=$(cut -d ' ' -f1 ../evidence/rooted-base/converted-image-sha256.txt)
+printf 'upstream_iso=%s\nupstream_iso_sha256=%s\nupstream_source_commit=unknown\nconverted_system_sha256=%s\n' "${upstream##*/}" "$upstream_digest" "$converted_hash" >> ../evidence/build-version.txt
+ln -sfn "$upstream" base.iso
+mv rooted-base/system-conversion.ext4 system.img
+# These extracted originals are no longer needed after their verification;
+# keep the source ISO and evidence; recover disk space for the final ISO/VM.
+rm -f rooted-base/system.img rooted-base/kernel rooted-base/initrd.img
 mountdir=$(mktemp -d)
 trap 'if mountpoint -q "$mountdir"; then sudo umount "$mountdir"; fi; rmdir "$mountdir"' EXIT
 chmod u+w system.img
@@ -239,4 +249,13 @@ fi
 xorriso -indev base.iso -outdev ../Android-TV-Intel-Installer.iso -compliance iso_9660_level=3 -map grub.cfg /boot/grub/grub.cfg -map loopback.cfg /boot/grub/loopback.cfg -map system.img /lineage/system.img "${maintenance[@]}" -boot_image any replay -commit
 cd ..
 sha256sum Android-TV-Intel-Installer.iso | tee evidence/sha256.txt
+# Verify remaster retained the exact publisher kernel and initrd.
+mkdir -p work/iso-payload-verify
+for file in kernel initrd.img; do
+    xorriso -osirrox on -indev Android-TV-Intel-Installer.iso -extract "/lineage/$file" "work/iso-payload-verify/$file"
+done
+awk '$2 == "kernel" || $2 == "initrd.img"' evidence/rooted-base/payload-sha256.txt > work/iso-payload-verify/expected.sha256
+test "$(wc -l < work/iso-payload-verify/expected.sha256)" -eq 2
+(cd work/iso-payload-verify; sha256sum -c expected.sha256) | tee evidence/remastered-boot-payload-verification.txt
+rm -rf work/iso-payload-verify
 xorriso -indev Android-TV-Intel-Installer.iso -report_el_torito plain -report_system_area plain > evidence/boot-layout.txt

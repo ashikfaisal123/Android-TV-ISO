@@ -17,28 +17,27 @@ jobs:
           stamp="v$(date -u +%Y%m%d-%H%M%SZ)"
           echo "TV_BUILD_VERSION=$stamp" >> "$GITHUB_ENV"
           echo "iso=Android-TV-Intel-Installer-$stamp.iso" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: base-cache
-        with:
-          path: work/base.iso
-          key: capiva-microg-0c86cb65
-      - name: Preserve verified upstream image across mirror rotations
-        if: steps.base-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p work
-          curl -fL --retry 3 --max-time 1200 https://downloads.sourceforge.net/project/capivaos/android-17/lineage-pc-microg-20261201-1530.iso -o work/base.iso
-          echo '0c86cb65f63a266043e9f3907fb7d01d792aadd8856c6b8d0871a326168252cb  work/base.iso' | sha256sum -c -
-      - uses: actions/cache/save@v4
-        if: steps.base-cache.outputs.cache-hit != 'true'
-        with:
-          path: work/base.iso
-          key: capiva-microg-0c86cb65
       - name: Prepare build and virtual boot tools
         run: |
           if [ "$(df --output=avail -BG . | tail -1 | tr -dc 0-9)" -lt 32 ]; then sudo rm -rf /usr/share/dotnet /opt/ghc; fi
           sudo apt-get update -qq
-          sudo apt-get install -y xorriso e2fsprogs attr qemu-system-x86 ovmf tesseract-ocr qemu-system-gui xvfb xauth gdisk dosfstools mtools python3-pil
+          sudo apt-get install -y xorriso e2fsprogs attr qemu-system-x86 ovmf tesseract-ocr qemu-system-gui xvfb xauth gdisk dosfstools mtools python3-pil rsync
           xvfb-run -a /usr/bin/python3 -c 'import os; from PIL import ImageGrab; image = ImageGrab.grab(xdisplay=os.environ["DISPLAY"]); assert image.width > 0 and image.height > 0'
+          grep -qw erofs /proc/filesystems || sudo modprobe erofs
+      - uses: actions/cache/restore@v4
+        id: root-base-cache
+        with:
+          path: work/rooted-base/lineage-pc-combined-20261227-2101.iso
+          key: capiva-root-candidate-20261227-778ccf22
+      - name: Download and verify pinned rooted-capable publisher base
+        run: bash tools/rooted-base/evaluate.sh --fetch-only
+      - uses: actions/cache/save@v4
+        if: steps.root-base-cache.outputs.cache-hit != 'true'
+        with:
+          path: work/rooted-base/lineage-pc-combined-20261227-2101.iso
+          key: capiva-root-candidate-20261227-778ccf22
+      - name: Prepare and independently verify ext4 source conversion
+        run: bash tools/rooted-base/evaluate.sh
       - name: Allow the runner to use KVM when present
         run: |
           if [[ -c /dev/kvm ]]; then
@@ -60,12 +59,8 @@ jobs:
           printf '%s  %s\n' "$digest" tv/mini-pc/arc-tv.apk | sha256sum -c -
           cp tv/mini-pc/arc-tv.apk "evidence/Arc-Launcher-$version-$stamp-x86_64.apk"
           printf '%s\n' "Arc-Launcher-$version-$stamp-x86_64.apk" > evidence/arc-artifact-name.txt
-      - name: Upload one raw ISO for permanent installation
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          path: ${{ steps.version.outputs.iso }}
-          archive: false
-          retention-days: 30
+      - name: Withhold raw ISO pending ordinary-app root and physical Lenovo parity
+        run: echo "CI-only candidate; raw ISO not published because physical acceptance is not complete." | tee evidence/release-withheld.txt
       - name: Collect verification records
         if: always()
         uses: actions/upload-artifact@v4
