@@ -57,6 +57,8 @@ run_guest() {
     trap 'if [[ -s work/install-guest.pid ]]; then kill -KILL "$(cat work/install-guest.pid)" 2>/dev/null || true; fi' EXIT
     local max_checks=180
     if [[ "$phase" == install ]]; then max_checks=300; fi
+    # First-boot ART and profile provisioning run under software emulation on hosted runners.
+    if [[ "$phase" == installed-boot && "${accel[1]}" == tcg ]]; then max_checks=330; fi
     if [[ "$phase" == installed-reboot ]]; then max_checks=250; fi
     for ((check=0; check<max_checks; check++)); do
         if [[ "$phase" == install && "$install_mode" == ui ]]; then
@@ -100,7 +102,10 @@ run_guest() {
     if [[ -s work/install-guest.pid ]]; then kill -KILL "$(cat work/install-guest.pid)" 2>/dev/null || true; fi
     wait "$wrapper" || true
     trap - EXIT
-    if [[ "$success" != 0 ]]; then tail -n 70 "$serial" || true; fi
+    if [[ "$success" != 0 ]]; then
+        echo "$phase did not complete: expected $marker and a clean exit"
+        tail -n 70 "$serial" || true
+    fi
     return "$success"
 }
 
