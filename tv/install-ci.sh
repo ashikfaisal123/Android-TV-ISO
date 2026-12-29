@@ -203,8 +203,10 @@ grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.tx
 if [[ -f tv/mini-pc/public-profile.tsv ]]; then
     grep -F 'TVPUBLIC all captured packages installed' evidence/installed-boot-serial.txt
     grep -F 'TVPUBLIC Arc appearance and media provisioned' evidence/installed-boot-serial.txt
-    mcopy -i "$esp" ::/EFI/LineageOS/arc-tv/theme/night.png work/installed-night.png
-    cmp tv/mini-pc/grub/night.png work/installed-night.png
+    for asset in night.png theme.txt help-panel.png focus_c.png icons/arc-tv.png icons/arc-more.png; do
+        mcopy -o -i "$esp" "::/EFI/LineageOS/arc-tv/theme/$asset" work/installed-grub-asset
+        cmp "tv/mini-pc/grub/$asset" work/installed-grub-asset
+    done
 else
     grep -F 'TVTEST Arc wallpaper rotation image ready' evidence/installed-boot-serial.txt
     grep -E 'topResumedActivity.*ssdsetup/.TvSettings' evidence/installed-boot-serial.txt
