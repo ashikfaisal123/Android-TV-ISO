@@ -93,7 +93,13 @@ install_apk() {
 }
 
 public_profile=/system/etc/tv-apks/lenovo-profile
-install_apk /system/etc/tv-apks/arc-tv.apk
+if ! install_apk /system/etc/tv-apks/arc-tv.apk; then
+    if [ "$persist_test" = 1 ]; then
+        logcat -d -s TvSetup | tail -15 > /dev/ttyS0
+        echo 'TVINSTALL_FAILED: Arc could not be installed' > /dev/ttyS0
+        exit 1
+    fi
+fi
 if [ ! -d "$public_profile" ]; then
     install_apk /system/etc/tv-apks/monet.apk
     install_apk /system/etc/tv-apks/arcticons.apk
@@ -163,7 +169,7 @@ if [ -d "$public_profile" ]; then
                     echo 'TVPUBLIC LineageOS first-run wizard visible' > /dev/ttyS0
                     settings --user "$user" put secure user_setup_complete 1
                     settings put global device_provisioned 1
-                    am force-stop --user "$user" org.lineageos.setupwizard
+                    cmd package disable-user --user "$user" org.lineageos.setupwizard
                     break
                 fi
                 sleep 2
@@ -184,8 +190,16 @@ until [ "$(settings --user "$user" get secure user_setup_complete)" = 1 ]; do
     sleep 5
 done
 
+if [ "$persist_test" = 1 ]; then
+    echo 'TVPERSIST Android setup complete; applying Arc appearance' > /dev/ttyS0
+fi
 if [ -d "$public_profile" ]; then
-    /system/bin/sh /system/etc/tv-apks/apply-public-profile.sh "$user" "$state" || exit 1
+    if [ "$persist_test" = 1 ]; then
+        /system/bin/sh /system/etc/tv-apks/apply-public-profile.sh "$user" "$state" > /dev/ttyS0 2>&1 ||
+            { echo 'TVINSTALL_FAILED: Arc appearance could not be provisioned' > /dev/ttyS0; exit 1; }
+    else
+        /system/bin/sh /system/etc/tv-apks/apply-public-profile.sh "$user" "$state" || exit 1
+    fi
 else
     [ -f "$state/dark-glass" ] || apply_theme
 fi
@@ -228,7 +242,9 @@ fi
 # Only the isolated CI guest sets this kernel boot property.
 if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
     if [ -d "$public_profile" ]; then
+        echo 'TVPERSIST installing the public app inventory' > /dev/ttyS0
         install_optional_apps
+        echo 'TVPERSIST public app inventory installation returned' > /dev/ttyS0
     fi
     {
         reboot_test=0
