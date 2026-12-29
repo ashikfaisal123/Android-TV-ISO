@@ -40,6 +40,7 @@ if [[ -f "$profile/public-profile.tsv" ]]; then
     mkdir -p lenovo-profile
     tar -xzf lenovo-profile.tar.gz -C lenovo-profile --no-same-owner --no-same-permissions
     test -s lenovo-profile/profile/prefs.xml
+    python3 "$profile/seed-lenovo-defaults.py" lenovo-profile/profile/prefs.xml
     test -s lenovo-profile/apks/com.donnnno.arcticons/base.apk
     sudo cp -R lenovo-profile "$target/"
     sudo install -m 0644 "$profile/lenovo-arc-layout.sqlite" "$target/lenovo-profile/profile/layout.sqlite"

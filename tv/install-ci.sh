@@ -206,6 +206,8 @@ grep -F 'TVPERSIST first boot' evidence/installed-boot-serial.txt
 grep -F 'TVTEST Arc Arcticons defaults present' evidence/installed-boot-serial.txt
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-boot-serial.txt
 if [[ -f tv/mini-pc/public-profile.tsv ]]; then
+    grep -F 'TVPUBLIC LineageOS first-run wizard visible' evidence/installed-boot-serial.txt
+    grep -F 'TVPUBLIC UHD Paper, dark mode and power defaults applied' evidence/installed-boot-serial.txt
     grep -F 'TVPUBLIC all captured packages installed' evidence/installed-boot-serial.txt
     grep -F 'TVPUBLIC Arc appearance and media provisioned' evidence/installed-boot-serial.txt
     for asset in night.png theme.txt help-panel.png focus_c.png icons/arc-tv.png icons/arc-more.png; do
@@ -224,6 +226,8 @@ grep -E 'Physical size: [0-9]+x[0-9]+' evidence/installed-reboot-serial.txt
 if grep -q 'Override size:' evidence/installed-reboot-serial.txt; then exit 1; fi
 grep -E 'topResumedActivity.*local.minipc.arc' evidence/installed-reboot-serial.txt
 if [[ -f tv/mini-pc/public-profile.tsv ]]; then
+    grep -F 'TVPUBLIC UHD Paper, dark mode and power defaults applied' evidence/installed-reboot-serial.txt
+    ! grep -F 'TVPUBLIC LineageOS first-run wizard visible' evidence/installed-reboot-serial.txt
     grep -F 'TVPUBLIC all captured packages installed' evidence/installed-reboot-serial.txt
     grep -F 'TVPUBLIC Arc appearance and media provisioned' evidence/installed-reboot-serial.txt
     ! grep -E 'package:/data/app/.*(com.hqnscl.minimalist.app|dev.projectivy.blueprint.app)' evidence/installed-reboot-serial.txt

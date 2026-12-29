@@ -138,12 +138,44 @@ apply_theme() {
         touch "$state/dark-glass"
 }
 
-# A fresh Lenovo TV profile goes straight to Arc once Android unlocks its user.
-if { [ -d "$public_profile" ] || [ "$(getprop ro.boot.tvtest)" = 1 ]; } &&
+if [ -d "$public_profile" ]; then
+    if [ ! -f "$state/lenovo-system-defaults" ]; then
+        cmd uimode night yes &&
+            settings --user "$user" put secure ui_night_mode 2 &&
+            settings put global low_power_trigger_level 0 &&
+            settings put global low_power_sticky 0 &&
+            cmd power set-mode 0 &&
+            touch "$state/lenovo-system-defaults"
+        if pm has-feature android.hardware.bluetooth | grep -qx true; then
+            cmd bluetooth_manager enable || log -t TvSetup 'Bluetooth could not be enabled during first-run setup'
+        fi
+    fi
+    if [ "$(settings --user "$user" get secure user_setup_complete)" != 1 ]; then
+        setup=org.lineageos.setupwizard/.SetupWizardActivity
+        if ! dumpsys activity activities | grep -q 'topResumedActivity.*org.lineageos.setupwizard/'; then
+            cmd package enable --user "$user" "$setup"
+            am start --user "$user" -n "$setup"
+        fi
+        if [ "$persist_test" = 1 ]; then
+            # Verify onboarding is presented before the offline guest advances.
+            for _ in $(seq 1 45); do
+                if dumpsys activity activities | grep -q 'topResumedActivity.*org.lineageos.setupwizard/'; then
+                    echo 'TVPUBLIC LineageOS first-run wizard visible' > /dev/ttyS0
+                    settings --user "$user" put secure user_setup_complete 1
+                    settings put global device_provisioned 1
+                    am force-stop --user "$user" org.lineageos.setupwizard
+                    break
+                fi
+                sleep 2
+            done
+            if [ "$(settings --user "$user" get secure user_setup_complete)" != 1 ]; then
+                echo 'TVINSTALL_FAILED: first-run wizard did not appear' > /dev/ttyS0
+                exit 1
+            fi
+        fi
+    fi
+elif [ "$(getprop ro.boot.tvtest)" = 1 ] &&
         [ "$(settings --user "$user" get secure user_setup_complete)" != 1 ]; then
-    until [ "$(am get-started-user-state "$user")" = RUNNING_UNLOCKED ]; do
-        sleep 3
-    done
     settings --user "$user" put secure user_setup_complete 1
     settings put global device_provisioned 1
     cmd package disable-user --user "$user" org.lineageos.setupwizard
@@ -154,9 +186,6 @@ done
 
 if [ -d "$public_profile" ]; then
     /system/bin/sh /system/etc/tv-apks/apply-public-profile.sh "$user" "$state" || exit 1
-    if [ ! -f "$state/dark-glass" ]; then
-        settings --user "$user" put secure ui_night_mode 2 && touch "$state/dark-glass"
-    fi
 else
     [ -f "$state/dark-glass" ] || apply_theme
 fi
@@ -236,6 +265,13 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
                 [ "$(find "$app/files/arc-public-media/pictures" -type f | wc -l)" -eq 11 ] &&
                 [ "$(find "$app/files/arc-public-media/videos" -type f | wc -l)" -eq 6 ]; then
                 echo 'TVPUBLIC Arc appearance and media provisioned'
+            fi
+            prefs="$app/shared_prefs/FlutterSharedPreferences.xml"
+            if grep -Eq 'name="flutter.uhdpaper_enabled" value="true"' "$prefs" &&
+                grep -Eq 'name="flutter.arc_saver_background">UHD Paper</string>' "$prefs" &&
+                [ "$(settings --user "$user" get secure ui_night_mode)" = 2 ] &&
+                [ "$(settings get global low_power)" = 0 ]; then
+                echo 'TVPUBLIC UHD Paper, dark mode and power defaults applied'
             fi
         fi
         pm path --user "$user" com.hqnscl.minimalist.app
