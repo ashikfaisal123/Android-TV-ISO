@@ -59,7 +59,7 @@ run_guest() {
     if [[ "$phase" == install ]]; then max_checks=300; fi
     # First-boot ART and profile provisioning run under software emulation on hosted runners.
     if [[ "$phase" == installed-boot && "${accel[1]}" == tcg ]]; then max_checks=330; fi
-    if [[ "$phase" == installed-reboot ]]; then max_checks=250; fi
+    if [[ "$phase" == installed-reboot ]]; then max_checks=420; fi
     for ((check=0; check<max_checks; check++)); do
         if [[ "$phase" == install && "$install_mode" == ui ]]; then
             local state

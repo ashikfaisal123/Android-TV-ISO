@@ -298,7 +298,7 @@ if [ "$(getprop ro.boot.tvtest)" = 1 ]; then
             # If the signature permission is missing, the shortcut falls back
             # to a browser and this activity never becomes the resumed screen.
             icon_match_start=/data/local/tmp/arc-icon-match-start.txt
-            am start -W --windowingMode 1 --user "$user" \
+            am start --windowingMode 1 --user "$user" \
                 -n local.minipc.arciconmatch/.OpenIconMatch > "$icon_match_start" 2>&1
             icon_match_activity=
             for _ in $(seq 1 20); do
