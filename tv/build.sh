@@ -13,7 +13,8 @@ IFS=$'\t' read -r arc_name arc_code arc_release_stamp arc_hash arc_release_url a
 printf 'iso_version=%s\niso_source_commit=%s\narc_version=%s\narc_version_code=%s\narc_release_stamp=%s\narc_sha256=%s\narc_release_url=%s\n' \
     "$build_version" "${GITHUB_SHA:-unknown}" "$arc_name" "$arc_code" "$arc_release_stamp" "$arc_hash" "$arc_release_url" > ../evidence/build-version.txt
 [[ "$arc_build_stamp" =~ ^v[0-9]{8}-[0-9]{6}Z$ && "$arc_source_commit" =~ ^[0-9a-f]{40}$ && "$arc_hash" =~ ^[0-9a-f]{64}$ && "$arc_stamp_kind" == publisher-declared-build ]]
-[[ "$arc_asset_url" == https://github.com/ashikfaisal123/arclauncher-2.0/releases/download/v"$arc_name"/* ]]
+[[ "$arc_release_url" == "https://github.com/ashikfaisal123/AFLauncher/releases/tag/v$arc_name" ]]
+[[ "$arc_asset_url" == https://github.com/ashikfaisal123/AFLauncher/releases/download/v"$arc_name"/* ]]
 printf 'arc_build_stamp=%s\narc_build_stamp_kind=%s\narc_source_commit=%s\narc_asset_url=%s\n' \
     "$arc_build_stamp" "$arc_stamp_kind" "$arc_source_commit" "$arc_asset_url" >> ../evidence/build-version.txt
 # Use only the pinned exact signed publisher release; never fall back to the historic APK.
