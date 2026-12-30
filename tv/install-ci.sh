@@ -10,10 +10,10 @@ if [[ ! -x "$aapt" ]]; then
     echo 'Android SDK build-tools aapt is required to verify the pinned Arc APK' >&2
     exit 1
 fi
-arc_version=$("$aapt" dump badging tv/mini-pc/arc-tv.apk | sed -n "s/^package: name='local.minipc.arc' versionCode='\([0-9]\+\)'.*/\1/p")
-IFS=$'\t' read -r arc_name expected_arc_version arc_release_stamp arc_hash arc_release_url < tv/mini-pc/arc-release.tsv
+arc_version=$("$aapt" dump badging work/arc-release.apk | sed -n "s/^package: name='local.minipc.arc' versionCode='\([0-9]\+\)'.*/\1/p")
+IFS=$'\t' read -r arc_name expected_arc_version arc_release_stamp arc_hash arc_release_url arc_build_stamp arc_source_commit arc_asset_url arc_stamp_kind < tv/mini-pc/arc-release.tsv
 [[ "$arc_version" == "$expected_arc_version" ]]
-printf '%s  %s\n' "$arc_hash" tv/mini-pc/arc-tv.apk | sha256sum -c -
+printf '%s  %s\n' "$arc_hash" work/arc-release.apk | sha256sum -c -
 truncate -s "${TV_TEST_DISK_SIZE:-24G}" "$disk"
 # Default to exercising the actual installer on a disposable, preformatted SSD.
 # The separate UI mode also covers destructive GPT preparation via the wizard.
@@ -268,6 +268,9 @@ grep -F 'TVTEST Arc Icon Match signature permission=granted' evidence/installed-
 for phase in installed-boot installed-reboot; do
     grep -F "iso_version=${TV_BUILD_VERSION:-}" "evidence/$phase-serial.txt"
     grep -F "arc_release_stamp=$arc_release_stamp" "evidence/$phase-serial.txt"
+    grep -F "arc_build_stamp=$arc_build_stamp" "evidence/$phase-serial.txt"
+    grep -F "arc_source_commit=$arc_source_commit" "evidence/$phase-serial.txt"
+    grep -F "arc_sha256=$arc_hash" "evidence/$phase-serial.txt"
     grep -E 'TVPROFILE verified packages=30 banner_assignments=[1-9][0-9]* media=[1-9][0-9]*' "evidence/$phase-serial.txt"
     grep -E "TVTEST Arc versionCode=$expected_arc_version([^0-9]|$)" "evidence/$phase-serial.txt"
     grep -F 'TVTEST Android release=17 sdk=37' "evidence/$phase-serial.txt"

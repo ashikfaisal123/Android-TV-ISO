@@ -57,9 +57,9 @@ jobs:
           mv Android-TV-Intel-Installer.iso "${{ steps.version.outputs.iso }}"
           sha256sum "${{ steps.version.outputs.iso }}" | tee evidence/sha256.txt
           test "$(cut -d" " -f1 evidence/sha256.txt)" = "$original_hash"
-          read -r version code stamp digest url < tv/mini-pc/arc-release.tsv
-          printf '%s  %s\n' "$digest" tv/mini-pc/arc-tv.apk | sha256sum -c -
-          cp tv/mini-pc/arc-tv.apk "evidence/Arc-Launcher-$version-$stamp-x86_64.apk"
+          read -r version code release_stamp digest url stamp source asset stamp_kind < tv/mini-pc/arc-release.tsv
+          printf '%s  %s\n' "$digest" work/arc-release.apk | sha256sum -c -
+          cp work/arc-release.apk "evidence/Arc-Launcher-$version-$stamp-x86_64.apk"
           printf '%s\n' "Arc-Launcher-$version-$stamp-x86_64.apk" > evidence/arc-artifact-name.txt
       - name: Withhold raw ISO pending ordinary-app root and physical Lenovo parity
         run: echo "CI-only candidate; raw ISO not published because physical acceptance is not complete." | tee evidence/release-withheld.txt

@@ -8,10 +8,20 @@ cd work
 profile=../tv/mini-pc
 build_version=${TV_BUILD_VERSION:-v$(date -u +%Y%m%d-%H%M%SZ)}
 [[ "$build_version" =~ ^v[0-9]{8}-[0-9]{6}Z$ ]]
-IFS=$'\t' read -r arc_name arc_code arc_release_stamp arc_hash arc_release_url < "$profile/arc-release.tsv"
+IFS=$'\t' read -r arc_name arc_code arc_release_stamp arc_hash arc_release_url arc_build_stamp arc_source_commit arc_asset_url arc_stamp_kind < "$profile/arc-release.tsv"
 [[ "$arc_code" =~ ^[0-9]+$ && "$arc_release_stamp" =~ ^v[0-9]{8}-[0-9]{6}Z$ ]]
 printf 'iso_version=%s\niso_source_commit=%s\narc_version=%s\narc_version_code=%s\narc_release_stamp=%s\narc_sha256=%s\narc_release_url=%s\n' \
     "$build_version" "${GITHUB_SHA:-unknown}" "$arc_name" "$arc_code" "$arc_release_stamp" "$arc_hash" "$arc_release_url" > ../evidence/build-version.txt
+[[ "$arc_build_stamp" =~ ^v[0-9]{8}-[0-9]{6}Z$ && "$arc_source_commit" =~ ^[0-9a-f]{40}$ && "$arc_hash" =~ ^[0-9a-f]{64}$ && "$arc_stamp_kind" == publisher-declared-build ]]
+[[ "$arc_asset_url" == https://github.com/ashikfaisal123/arclauncher-2.0/releases/download/v"$arc_name"/* ]]
+printf 'arc_build_stamp=%s\narc_build_stamp_kind=%s\narc_source_commit=%s\narc_asset_url=%s\n' \
+    "$arc_build_stamp" "$arc_stamp_kind" "$arc_source_commit" "$arc_asset_url" >> ../evidence/build-version.txt
+# Use only the pinned exact signed publisher release; never fall back to the historic APK.
+arc_apk=arc-release.apk
+rm -f "$arc_apk" "$arc_apk.partial"
+curl -fL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 "$arc_asset_url" -o "$arc_apk.partial"
+printf '%s  %s\n' "$arc_hash" "$arc_apk.partial" | sha256sum -c -
+mv "$arc_apk.partial" "$arc_apk"
 # This delivery must use the published, sanitized Lenovo capture, not the generic preset.
 IFS=$'\t' read -r payload_url payload_hash < "$profile/public-profile.tsv"
 curl -fL --retry 3 --max-time 900 "$payload_url" -o lenovo-profile.tar.gz
@@ -24,17 +34,17 @@ test -s lenovo-profile/apks/com.donnnno.arcticons/base.apk
 test -s lenovo-profile/packages.txt
 # Do not include separately supplied private APKs; this input is the existing public capture.
 test ! -e lenovo-profile/apks/app.aksports.live
-printf '%s  %s\n' "$arc_hash" "$profile/arc-tv.apk" | sha256sum -c -
+printf '%s  %s\n' "$arc_hash" "$arc_apk" | sha256sum -c -
 # Reconcile the captured launcher and shortcut with the pinned signed release.
 for package in local.minipc.arc local.minipc.arciconmatch; do
     rm -rf "lenovo-profile/apks/$package"
     mkdir -p "lenovo-profile/apks/$package"
 done
-cp "$profile/arc-tv.apk" lenovo-profile/apks/local.minipc.arc/base.apk
+cp "$arc_apk" lenovo-profile/apks/local.minipc.arc/base.apk
 cp "$profile/arc-icon-match-shortcut.apk" lenovo-profile/apks/local.minipc.arciconmatch/base.apk
 sdk_tools=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
 test -x "$sdk_tools"
-"$sdk_tools" dump badging "$profile/arc-tv.apk" | grep -E "^package: name='local.minipc.arc' versionCode='$arc_code'"
+"$sdk_tools" dump badging "$arc_apk" | grep -F "package: name='local.minipc.arc' versionCode='$arc_code' versionName='$arc_name'"
 signer="${sdk_tools%/*}/apksigner"
 # Compare actual APK signer certificate digests rather than report text.
 # In particular, a source-stamp certificate is not the APK signing certificate.
@@ -49,7 +59,7 @@ apk_signer_digest() {
         return 1
     fi
 }
-apk_signer_digest "$profile/arc-tv.apk" ../evidence/arc-apksigner.txt arc.cert
+apk_signer_digest "$arc_apk" ../evidence/arc-apksigner.txt arc.cert
 apk_signer_digest "$profile/arc-icon-match-shortcut.apk" ../evidence/shortcut-apksigner.txt shortcut.cert
 printf '%s\n' '1f8ad44fd94fb3ab02094b6bf82cdab6523a81956614315d2c5f15dc8dd09cf6' > expected-arc.cert
 cmp expected-arc.cert arc.cert
@@ -166,7 +176,7 @@ target="$mountdir/system/etc/tv-apks"
 sudo mkdir -p "$target"
 sudo install -m 0644 ../evidence/build-version.txt "$target/build-version.txt"
 profile=../tv/mini-pc
-sudo install -m 0644 "$profile/arc-tv.apk" "$target/arc-tv.apk"
+sudo install -m 0644 "$arc_apk" "$target/arc-tv.apk"
 sudo install -m 0644 "$profile/arc-icon-match-shortcut.apk" "$target/arc-icon-match-shortcut.apk"
 sudo cp -R lenovo-profile "$target/"
 sudo install -m 0644 "$profile/apply-public-profile.sh" "$target/"
