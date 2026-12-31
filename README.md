@@ -1,6 +1,6 @@
 # Android TV ISO
 
-Rooted Android TV 17 for Intel x86_64 mini PCs. The Lenovo release includes Arc Launcher 2.0, a neon boot menu with recovery, and a first-run wizard for language, network, date, and time zone.
+Rooted Android TV 17 for Intel x86_64 mini PCs. The Lenovo release includes the Android TV launcher now called AFLauncher, a neon boot menu with recovery, and a first-run wizard for language, network, date, and time zone.
 
 [Download the single Lenovo ISO](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/52460512421/artifacts/18122291722) · [Timestamped release and SHA-256](https://github.com/ashikfaisal123/Android-TV-ISO/releases/tag/v20261229T055813Z-lenovo)
 
@@ -20,7 +20,7 @@ Select **Android TV** to boot the installed system immediately, or let the 15-se
 | [![Arc All Apps grid with an open App Store folder layered over the wallpaper](docs/images/lenovo-iso/all-apps.jpg)](docs/images/lenovo-iso/all-apps.jpg) | [![Arc screensaver showing ocean waves with its clock and weather overlay](docs/images/lenovo-iso/screensaver.jpg)](docs/images/lenovo-iso/screensaver.jpg) |
 | Double-press Down from Home to open the full-screen grid. Folders expand over the wallpaper. | Uses an independent wallpaper source, rotation interval, and overlay settings. The Lenovo ISO defaults to UHD Paper for both Home and the screensaver. |
 
-The boot and recovery images come from the published ISO’s virtual install test. The Arc images were captured on a physical Lenovo. See the [Arc Launcher gallery](https://github.com/ashikfaisal123/arclauncher-2.0#screenshots) for widgets, wallpaper controls, and all six icon packs.
+The boot and recovery images come from the published ISO’s virtual install test. The launcher images were captured on a physical Lenovo before the AFLauncher rename. See the [AFLauncher gallery](https://github.com/ashikfaisal123/arclauncher-2.0#screenshots) for widgets, wallpaper controls, and all six icon packs.
 
 ## December 1 Monet candidate
 
