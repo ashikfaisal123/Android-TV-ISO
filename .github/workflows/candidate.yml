@@ -1,4 +1,4 @@
-name: Build rooted Intel TV installer ISO
+name: Build and test NeonTV OS
 on:
   workflow_dispatch:
   push:
@@ -18,7 +18,7 @@ jobs:
         run: |
           version="v$(date -u +%Y%m%dT%H%M%SZ)"
           echo "ISO_BUILD_VERSION=$version" >> "$GITHUB_ENV"
-          echo "LENOVO_ISO_NAME=Android-TV-Lenovo-$version.iso" >> "$GITHUB_ENV"
+          echo "LENOVO_ISO_NAME=NeonTV OS $version.iso" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v4
         id: base-cache
         with:
@@ -76,13 +76,13 @@ jobs:
       - name: Install to a virtual disk and verify two boots without the ISO
         if: ${{ github.ref_name == 'release/rooted-lenovo' || !startsWith(github.ref_name, 'release/rooted-') }}
         run: bash tv/install-ci.sh
-      - name: Name the verified Lenovo image
+      - name: Name the verified NeonTV OS image
         if: github.ref_name == 'release/rooted-lenovo'
         run: |
-          mv Android-TV-Intel-Installer.iso "$LENOVO_ISO_NAME"
+          mv "NeonTV OS.iso" "$LENOVO_ISO_NAME"
           {
-            printf 'ISO build: %s\nSource commit: %s\nRun: %s\n' "$ISO_BUILD_VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
-            grep -oE 'Arc Launcher [0-9.]+ \(version code [0-9]+\)' tv/mini-pc/README.md | head -n 1
+            printf 'NeonTV OS build: %s\nSource commit: %s\nRun: %s\n' "$ISO_BUILD_VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+            grep -oE 'AFLauncher [0-9.]+ \(version code [0-9]+\)' tv/mini-pc/README.md | head -n 1
             sha256sum "$LENOVO_ISO_NAME" tv/mini-pc/arc-tv.apk
           } > evidence/build-version.txt
       - name: Require root support before publishing
@@ -102,7 +102,7 @@ jobs:
         id: raw-iso
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: ${{ github.ref_name == 'release/rooted-lenovo' && env.LENOVO_ISO_NAME || 'Android-TV-Intel-Installer.iso' }}
+          path: ${{ github.ref_name == 'release/rooted-lenovo' && env.LENOVO_ISO_NAME || 'NeonTV OS.iso' }}
           archive: false
           retention-days: 30
       - name: Publish the verified Lenovo installer
@@ -112,13 +112,14 @@ jobs:
           RAW_URL: ${{ steps.raw-iso.outputs.artifact-url }}
         run: |
           out=$(mktemp -d)
-          split --bytes=1800M --numeric-suffixes=1 "$LENOVO_ISO_NAME" "$out/$LENOVO_ISO_NAME.part"
-          sha256sum "$LENOVO_ISO_NAME" > "$out/$LENOVO_ISO_NAME.sha256"
-          cp tv/Join-Lenovo-ISO.ps1 "$out/"
-          printf '%s\n' "Public Lenovo profile with Arc, captured application packages, wallpaper and muted looping videos. Signed-in accounts and device credentials are excluded." "" "Single ISO from the verified workflow: $RAW_URL (available while the workflow artifact is retained)." "" "For a permanent download, put every ISO part, the checksum, and Join-Lenovo-ISO.ps1 in one folder and run the script. Use the resulting .iso in Rufus." > "$out/release-notes.md"
+          asset_name="NeonTV-OS-$ISO_BUILD_VERSION.iso"
+          split --bytes=1800M --numeric-suffixes=1 "$LENOVO_ISO_NAME" "$out/$asset_name.part"
+          sha256sum "$LENOVO_ISO_NAME" > "$out/$asset_name.sha256"
+          cp tv/Join-NeonTV-OS.ps1 "$out/"
+          printf '%s\n' "Public Lenovo profile with Arc, captured application packages, wallpaper and muted looping videos. Signed-in accounts and device credentials are excluded." "" "Single ISO from the verified workflow: $RAW_URL (available while the workflow artifact is retained)." "" "For a permanent download, put every ISO part, the checksum, and Join-NeonTV-OS.ps1 in one folder and run the script. Use the resulting .iso in Rufus." > "$out/release-notes.md"
           tag="$ISO_BUILD_VERSION-lenovo"
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Android TV Lenovo ISO $ISO_BUILD_VERSION" --notes-file "$out/release-notes.md" --draft
-          gh release upload "$tag" "$out/$LENOVO_ISO_NAME.part"* "$out/$LENOVO_ISO_NAME.sha256" "$out/Join-Lenovo-ISO.ps1" "$GITHUB_WORKSPACE/evidence/iso-packages.txt" "$GITHUB_WORKSPACE/evidence/build-version.txt"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "NeonTV OS $ISO_BUILD_VERSION" --notes-file "$out/release-notes.md" --draft
+          gh release upload "$tag" "$out/$asset_name.part"* "$out/$asset_name.sha256" "$out/Join-NeonTV-OS.ps1" "$GITHUB_WORKSPACE/evidence/iso-packages.txt" "$GITHUB_WORKSPACE/evidence/build-version.txt"
           gh release edit "$tag" --draft=false --latest
       - name: Collect verification records
         if: always()

@@ -6,7 +6,7 @@ component=org.androidtv.ssdsetup/.Setup
 package=/system/etc/tv-apks/easy-installer.bin
 trace() {
     log -t SsdInstaller "$*"
-    if [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ]; then
+    if [ "$(cat /sys/class/dmi/id/sys_vendor)" = NeonTV-OS-CI ]; then
         printf '%s\n' "$*" > /dev/ttyS0
     fi
 }
@@ -91,7 +91,7 @@ while :; do
     if [ "$state" != "$last" ]; then
         case "$state" in
             choose:*|eraseconfirm:*)
-                if [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
+                if [ "$(cat /sys/class/dmi/id/sys_vendor)" = NeonTV-OS-CI ] &&
                    ! dumpsys window displays | grep -F 'mCurrentFocus' | grep -Eq 'org\.androidtv\.ssdsetup/(org\.androidtv\.ssdsetup)?\.Setup'; then
                     sleep 1
                     continue

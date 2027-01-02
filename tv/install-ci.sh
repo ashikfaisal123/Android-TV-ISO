@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image=Android-TV-Intel-Installer.iso
+image="NeonTV OS.iso"
 disk=work/ci-disk.raw
 truncate -s "${TV_TEST_DISK_SIZE:-24G}" "$disk"
 # Default to exercising the actual installer on a disposable, preformatted SSD.
@@ -47,7 +47,7 @@ run_guest() {
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
     rm -f work/install-guest.pid "$serial"
     LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
-        -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
+        -smbios type=1,manufacturer=NeonTV-OS-CI -device virtio-vga-gl -display sdl,gl=on \
         -device qemu-xhci -device usb-kbd -device usb-tablet -nic none \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file=work/install-vars.fd \
@@ -141,7 +141,7 @@ with socket.socket(socket.AF_UNIX) as monitor:
                     index = tuple(row[key] for key in ("block_num", "par_num", "line_num"))
                     lines.setdefault(index, []).append(row)
             target = ("erase and use entire ssd" if phase == "choose"
-                      else "erase ssd and install android tv")
+                      else "erase ssd and install neontv os")
             for words in lines.values():
                 label = " ".join(word["text"] for word in words).lower()
                 if target not in label:

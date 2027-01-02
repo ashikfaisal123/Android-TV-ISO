@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-iso=Android-TV-Intel-Installer.iso
+iso="NeonTV OS.iso"
 if [[ -s work/Arc-TV-Remote-Back-Update.tar ]]; then
     maintenance=$(mktemp -d)
     trap 'rm -f -- "$maintenance"/Arc-TV-Remote-Back-Update.{tar,sha256} "$maintenance"/Arc-TV-Maintenance-Certificate.der; rmdir "$maintenance"' EXIT

@@ -1,8 +1,10 @@
-# Rooted Android TV ISO
+# NeonTV OS
+
+![NeonTV OS banner with vivid neon ink on a midnight background](docs/images/neontv-os-banner.jpg)
 
 The rooted installer is the release target for future Arc Launcher updates. Stage the signed Arc APK and any system changes in [the mini PC profile](tv/mini-pc/README.md), then push them to `release/rooted-stable` to build and upload the ISO. Normal boot uses Arc Home and the installed GRUB menu keeps the original recovery option.
 
-[Download the rooted Arc Launcher 2.1.27 ISO](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/50748905610/artifacts/17416591539)
+[Download the rooted Arc Launcher 2.1.27 ISO](https://github.com/ashikfaisal123/NeonTV-OS/actions/runs/50748905610/artifacts/17416591539)
 
 Intel x86_64 installer and live USB based on the 2026-12-01 microG edition of CapivaOS (LineageOS 24). The Actions build creates one raw ISO. The firmware test checks for recognizable boot text in both BIOS and UEFI. It does not certify Android startup or TV hardware.
 
@@ -12,12 +14,12 @@ Arc Launcher is the default Home on a fresh rooted installation. Open **TV libra
 
 On a new profile, Monet shuffles four offline wallpapers hourly. Open the wallpaper settings in Monet to add pictures or folders, exclude pictures, change the interval, or pause rotation. For a personal collection, select a folder in Android’s file picker and keep your images there. The starter images come from [Wallz](https://github.com/fr0st-xyz/wallz) and [Dusk Linux](https://github.com/dusklinux/images). Existing Monet profiles retain their wallpaper settings.
 
-The boot menu offers **Try Android TV 17 from USB** and **Install Android TV to internal SSD**. The installer shows a disk review, reports the installer service’s progress, and offers shutdown before the first SSD boot. This builds on the Android 17 Intel PC image and takes design cues from [LineageOS TV x86](https://github.com/LineageOS-TV-x86) and its [Ānanda Āropa graphical installer](https://github.com/LineageOS-TV-x86/bootable_aaropa).
+The boot menu offers **Try NeonTV OS from USB** and **Install NeonTV OS to internal SSD**. The installer shows a disk review, reports the installer service’s progress, and offers shutdown before the first SSD boot. This builds on the Android 17 Intel PC image and takes design cues from [LineageOS TV x86](https://github.com/LineageOS-TV-x86) and its [Ānanda Āropa graphical installer](https://github.com/LineageOS-TV-x86/bootable_aaropa).
 
 ## Install to the mini PC’s internal drive
 
-1. Download **Android-TV-Intel-Installer.iso** from the successful GitHub Actions run. Compare its SHA-256 with the run's `sha256.txt`. Flash a separate USB stick using Rufus ISO Image mode and NTFS.
-2. Boot the USB in UEFI mode and select **Install Android TV to internal SSD**. Choose an existing eligible partition to keep its layout, or **Erase and use entire SSD** to have the installer create the partitions. The erase confirmation deletes every file and operating system on that SSD.
+1. Download **NeonTV OS.iso** from the successful GitHub Actions run. Compare its SHA-256 with the run's `sha256.txt`. Flash a separate USB stick using Rufus ISO Image mode and NTFS.
+2. Boot the USB in UEFI mode and select **Install NeonTV OS to internal SSD**. Choose an existing eligible partition to keep its layout, or **Erase and use entire SSD** to have the installer create the partitions. The erase confirmation deletes every file and operating system on that SSD.
 3. When the installer says installation is complete, shut down, unplug the USB and boot the internal **LineageOS** entry.
 
 The easy installer uses the existing FAT32 EFI System Partition on the target disk. It installs into an AndroidTV folder on a writable ext4, F2FS, Btrfs, NTFS or exFAT partition. NTFS and exFAT use an 8 GiB Android data image. The whole-disk option creates GPT, a 512 MiB FAT32 EFI System Partition and an ext4 Android partition. The installer excludes the boot source and USB disks from whole-disk formatting. Back up any files you want to keep. No MOK password is requested. Use Secure Boot off for this test build unless its signing key is already trusted.
@@ -26,7 +28,7 @@ The CI installer test boots the actual UEFI USB menu, selects and repartitions a
 
 ## Make a persistent test USB on Windows
 
-Download the ISO artifact from the candidate build while signed in to GitHub. Compare its SHA-256 using `Get-FileHash .\Android-TV-Intel-Installer.iso` with `sha256.txt` from the same run. Use [Rufus](https://rufus.ie/) with a spare 16 GB or larger stick. Check its drive letter and capacity before Start, which erases the selected USB drive. Choose ISO Image mode and NTFS. Boot the USB and select **LineageOS (persistent: keep data on the USB stick)**. Select a data image size that fits. The ordinary live entry keeps changes only in memory. The test does not need the installer.
+Download the ISO artifact from the candidate build while signed in to GitHub. Compare its SHA-256 using `Get-FileHash ".\NeonTV OS.iso"` with `sha256.txt` from the same run. Use [Rufus](https://rufus.ie/) with a spare 16 GB or larger stick. Check its drive letter and capacity before Start, which erases the selected USB drive. Choose ISO Image mode and NTFS. Boot the USB and select **LineageOS (persistent: keep data on the USB stick)**. Select a data image size that fits. The ordinary live entry keeps changes only in memory. The test does not need the installer.
 
 ## TV settings and hardware checks
 

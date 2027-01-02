@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # The only write target is the disposable TVCI partition created by install-ci.sh.
-[ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] || exit 1
+[ "$(cat /sys/class/dmi/id/sys_vendor)" = NeonTV-OS-CI ] || exit 1
 grep -qw pc.live=1 /proc/cmdline || exit 1
 [ -b /dev/block/sda2 ] || exit 1
 setprop ctl.start pc_installd

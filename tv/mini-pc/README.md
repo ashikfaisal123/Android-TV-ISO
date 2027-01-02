@@ -1,4 +1,4 @@
-# Mini PC changes for the Android TV ISO
+# Mini PC changes for NeonTV OS
 
 Stage each device-verified Arc Launcher APK and system customization here for the rooted installer. Update the APK version and SHA-256 below and publish the release through the rooted ISO workflow. Keep the original GRUB recovery entry.
 
@@ -33,10 +33,10 @@ The saved 2160p VP9 software probe produced 30 frames in 0.90 seconds. AV1 took 
 
 ### Verified installer download
 
-[Android-TV-Intel-Installer.iso](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47761351202/artifacts/16035717521) was built from `552992d889731ad3eefc6b6bf5f96fc130e0478a`, a verified descendant of `c4501a66f1529dd7aa011a1f4193919265c94379`. Size is 5,708,906,496 bytes. The raw ISO build checksum and uploaded artifact digest both equal SHA-256 `e5180109b345b1da4ac1fc22f0c0a81fd38de73f58a9b2f3baa95e7e6bfcf40e`. GitHub expires the file at 2027-01-06 06:37:40 UTC.
+[Archived installer artifact](https://github.com/ashikfaisal123/NeonTV-OS/actions/runs/47761351202/artifacts/16035717521) was built from `552992d889731ad3eefc6b6bf5f96fc130e0478a`, a verified descendant of `c4501a66f1529dd7aa011a1f4193919265c94379`. Size is 5,708,906,496 bytes. The raw ISO build checksum and uploaded artifact digest both equal SHA-256 `e5180109b345b1da4ac1fc22f0c0a81fd38de73f58a9b2f3baa95e7e6bfcf40e`. GitHub expires the file at 2027-01-06 06:37:40 UTC.
 
-- [Current build and evidence](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47761351202). BIOS and UEFI USB startup, installation to a disposable UEFI disk, graphical countdown and recovery, two boots with the ISO detached, persisted data, Arc Home, installed Arc 4146, installed Arcticons, wallpaper state and the shortcut’s signature permission after reboot passed. CI exercised shortcut v2 and observed the protected Arc Icon Match activity, then returned Home. The [evidence artifact](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47761351202/artifacts/16036306194) expires at 2027-03-07 06:07:35 UTC.
-- [Earlier interactive erase-wizard evidence](https://github.com/ashikfaisal123/Android-TV-ISO/actions/runs/47615610643). Diagnostic commit `a63a9ac68e2730e2b73cc8d367e04ffbafbff81c` exercised the wizard against the earlier installer source, confirmed whole-disk erase, prepared the virtual SSD, installed Android and opened graphical GRUB recovery. This was a separate evidence-only run; the current CI used its preformatted disposable-disk service path.
+- [Current build and evidence](https://github.com/ashikfaisal123/NeonTV-OS/actions/runs/47761351202). BIOS and UEFI USB startup, installation to a disposable UEFI disk, graphical countdown and recovery, two boots with the ISO detached, persisted data, Arc Home, installed Arc 4146, installed Arcticons, wallpaper state and the shortcut’s signature permission after reboot passed. CI exercised shortcut v2 and observed the protected Arc Icon Match activity, then returned Home. The [evidence artifact](https://github.com/ashikfaisal123/NeonTV-OS/actions/runs/47761351202/artifacts/16036306194) expires at 2027-03-07 06:07:35 UTC.
+- [Earlier interactive erase-wizard evidence](https://github.com/ashikfaisal123/NeonTV-OS/actions/runs/47615610643). Diagnostic commit `a63a9ac68e2730e2b73cc8d367e04ffbafbff81c` exercised the wizard against the earlier installer source, confirmed whole-disk erase, prepared the virtual SSD, installed Android and opened graphical GRUB recovery. This was a separate evidence-only run; the current CI used its preformatted disposable-disk service path.
 - Physical reinstallation of the current ISO, remote operation of its boot menu, repetition of the Arc 4146 tile-customization interaction and SmartTube 4K/HDR streaming remain pending.
 
 **Whole-disk erase warning:** the physical installer’s erase option destroys every partition and file on the selected disk. Back up the target and disconnect other drives before confirming it.

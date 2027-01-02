@@ -147,7 +147,7 @@ if [[ -s Arc-TV-Remote-Back-Update.tar ]]; then
                  -map Arc-TV-Remote-Back-Update.sha256 /arc-maintenance/Arc-TV-Remote-Back-Update.sha256
                  -map Arc-TV-Maintenance-Certificate.der /arc-maintenance/Arc-TV-Maintenance-Certificate.der)
 fi
-xorriso -indev base.iso -outdev ../Android-TV-Intel-Installer.iso -compliance iso_9660_level=3 -map grub.cfg /boot/grub/grub.cfg -map loopback.cfg /boot/grub/loopback.cfg -map system.img /lineage/system.img "${boot_payload[@]}" "${maintenance[@]}" -boot_image any replay -commit
+xorriso -indev base.iso -outdev "../NeonTV OS.iso" -volid NEONTV_OS -compliance iso_9660_level=3 -map grub.cfg /boot/grub/grub.cfg -map loopback.cfg /boot/grub/loopback.cfg -map system.img /lineage/system.img "${boot_payload[@]}" "${maintenance[@]}" -boot_image any replay -commit
 cd ..
-sha256sum Android-TV-Intel-Installer.iso | tee evidence/sha256.txt
-xorriso -indev Android-TV-Intel-Installer.iso -report_el_torito plain -report_system_area plain > evidence/boot-layout.txt
+sha256sum "NeonTV OS.iso" | tee evidence/sha256.txt
+xorriso -indev "NeonTV OS.iso" -report_el_torito plain -report_system_area plain > evidence/boot-layout.txt

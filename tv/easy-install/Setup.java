@@ -81,7 +81,7 @@ public class Setup extends Activity {
     }
     private void render(Intent intent) {
         if (intent.hasExtra("percent")) {
-            title("Installing Android TV 17");
+            title("Installing NeonTV OS");
             int percent = Math.max(0, Math.min(100, intent.getIntExtra("percent", 0)));
             ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
@@ -95,7 +95,7 @@ public class Setup extends Activity {
             return;
         }
         if (intent.getBooleanExtra("complete", false)) {
-            title("Android TV is installed");
+            title("NeonTV OS is installed");
             TextView text = new TextView(this);
             text.setTextSize(20);
             text.setText("Shut down, unplug the USB and start the mini PC to boot from its internal SSD.");
@@ -116,7 +116,7 @@ public class Setup extends Activity {
     }
     private void choose() {
         step = "choose";
-        title("Choose where to install Android TV");
+        title("Choose where to install NeonTV OS");
         for (String row : targets.split(";")) {
             String[] target = row.split(",", -1);
             if (target.length < 3) continue;
@@ -139,10 +139,10 @@ public class Setup extends Activity {
         detail.setText(erase ? label + "\nAll files and operating systems on this SSD will be deleted. The installer will create a GPT partition table, a 512 MiB EFI partition and an ext4 Android partition." : "Creates the AndroidTV folder and adds a UEFI boot entry. The partition will not be formatted.");
         page.addView(detail);
         if (erase) button("Go back", v -> choose()).requestFocus();
-        Button install = button(erase ? "Erase SSD and install Android TV" : "Install Android TV", v -> {
+        Button install = button(erase ? "Erase SSD and install NeonTV OS" : "Install NeonTV OS", v -> {
             selected = partition;
             step = "approved";
-            title("Installing Android TV… Keep the USB connected.");
+            title("Installing NeonTV OS… Keep the USB connected.");
         });
         if (!erase) {
             install.requestFocus();

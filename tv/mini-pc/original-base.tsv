@@ -1,5 +1,5 @@
-initrd.img	https://github.com/ashikfaisal123/Android-TV-ISO/releases/download/v20261228T065318Z-lenovo-base/initrd.img	a6cb4cd9e0dc4a578d68b60c8811455726370e275a42e639d07768f172f91eee
-kernel	https://github.com/ashikfaisal123/Android-TV-ISO/releases/download/v20261228T065318Z-lenovo-base/kernel	50e32bba1781fbef62cacf972006769db949500495cf23f2622000312639b34e
-system.img.gz.part01	https://github.com/ashikfaisal123/Android-TV-ISO/releases/download/v20261228T065318Z-lenovo-base/system.img.gz.part01	ee303d9414836e2e91e6036954dd8d0f4123a16c833e64785ec40faa0567d0e0
-system.img.gz.part02	https://github.com/ashikfaisal123/Android-TV-ISO/releases/download/v20261228T065318Z-lenovo-base/system.img.gz.part02	6915b91e0a854719ce2f049b141f1174a5892bd7316e473a707205f5c73360b7
-system.img.gz.part03	https://github.com/ashikfaisal123/Android-TV-ISO/releases/download/v20261228T065318Z-lenovo-base/system.img.gz.part03	83d636c317708c0c70124adc28dc99f9bd590d136fe3059ed1f7190529493da6
+initrd.img	https://github.com/ashikfaisal123/NeonTV-OS/releases/download/v20261228T065318Z-lenovo-base/initrd.img	a6cb4cd9e0dc4a578d68b60c8811455726370e275a42e639d07768f172f91eee
+kernel	https://github.com/ashikfaisal123/NeonTV-OS/releases/download/v20261228T065318Z-lenovo-base/kernel	50e32bba1781fbef62cacf972006769db949500495cf23f2622000312639b34e
+system.img.gz.part01	https://github.com/ashikfaisal123/NeonTV-OS/releases/download/v20261228T065318Z-lenovo-base/system.img.gz.part01	ee303d9414836e2e91e6036954dd8d0f4123a16c833e64785ec40faa0567d0e0
+system.img.gz.part02	https://github.com/ashikfaisal123/NeonTV-OS/releases/download/v20261228T065318Z-lenovo-base/system.img.gz.part02	6915b91e0a854719ce2f049b141f1174a5892bd7316e473a707205f5c73360b7
+system.img.gz.part03	https://github.com/ashikfaisal123/NeonTV-OS/releases/download/v20261228T065318Z-lenovo-base/system.img.gz.part03	83d636c317708c0c70124adc28dc99f9bd590d136fe3059ed1f7190529493da6
