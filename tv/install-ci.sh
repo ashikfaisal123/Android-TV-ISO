@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image=Android-TV-Intel-Installer.iso
+image="NeonTV OS.iso"
 disk=work/ci-disk.raw
 truncate -s 24G "$disk"
 # Start with an incompatible single-partition MBR disk, as found on older PCs.
@@ -23,7 +23,7 @@ run_guest() {
     printf '%s: guest accelerator %s, vCPUs %s\n' "$phase" "${accel[1]}" "$cores"
     rm -f work/install-guest.pid
     LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a qemu-system-x86_64 "${accel[@]}" -smp "$cores" -m 6G -machine q35,vmport=off \
-        -smbios type=1,manufacturer=Android-TV-ISO-CI -device virtio-vga-gl -display sdl,gl=on \
+        -smbios type=1,manufacturer=NeonTV-OS-CI -device virtio-vga-gl -display sdl,gl=on \
         -device qemu-xhci -device usb-kbd -device usb-mouse -nic none \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file=work/install-vars.fd \

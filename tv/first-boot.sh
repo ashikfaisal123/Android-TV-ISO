@@ -18,7 +18,7 @@ fi
 echo "$$" > "$lock"
 persist_test=0
 if [ "$(getprop ro.boot.tvpersisttest)" = 1 ] &&
-        [ "$(cat /sys/class/dmi/id/sys_vendor)" = Android-TV-ISO-CI ] &&
+        [ "$(cat /sys/class/dmi/id/sys_vendor)" = NeonTV-OS-CI ] &&
         ! grep -qw pc.live=1 /proc/cmdline; then
     persist_test=1
     # Software-emulated boots can legitimately take longer than a physical boot.

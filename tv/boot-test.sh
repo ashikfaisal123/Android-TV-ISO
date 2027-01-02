@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-iso=Android-TV-Intel-Installer.iso
+iso="NeonTV OS.iso"
 for mode in bios uefi; do
     fw=()
     if [[ "$mode" == uefi ]]; then
