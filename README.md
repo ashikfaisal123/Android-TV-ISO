@@ -6,21 +6,29 @@ Rooted Android TV 17 for Intel x86_64 mini PCs. The Lenovo release includes the 
 
 ## Screenshots
 
-### Neon boot menu
+### Neon boot and recovery
 
-[![Installed neon GRUB menu with Android TV, More options, and the automatic boot countdown](docs/images/lenovo-iso/neon-boot.jpg)](docs/images/lenovo-iso/neon-boot.jpg)
+[![Neon GRUB boot menu with Android TV and the 15-second countdown](docs/images/gallery-2027-01/boot-front.jpg)](docs/images/gallery-2027-01/boot-front.jpg)
 
-Select **Android TV** to boot the installed system immediately, or let the 15-second countdown finish. Select **More options** to open recovery and firmware settings. The original text boot menu is also available from recovery.
+Select **Android TV** to boot immediately or wait for the 15-second countdown. **More options** opens recovery and firmware settings.
 
-| Neon recovery menu | Fullscreen running-app tabs |
+| **More options with the original boot menu and firmware settings** | **Original GRUB text menu opened from recovery** |
 | --- | --- |
-| [![Installed graphical recovery submenu showing the original text boot menu entry](docs/images/lenovo-iso/neon-recovery.jpg)](docs/images/lenovo-iso/neon-recovery.jpg) | [![Arc fullscreen Running apps view with app tabs and a Force close all apps button](docs/images/lenovo-iso/fullscreen-tabs.jpg)](docs/images/lenovo-iso/fullscreen-tabs.jpg) |
-| Reach the original text menu, safe graphics options, and firmware settings. | On a supported remote with Arc’s shortcut configured, hold Menu to open the app switcher. Force-closing apps requires a root grant. |
-| **Fullscreen All Apps** | **Full-screen screensaver** |
-| [![Arc All Apps grid with an open App Store folder layered over the wallpaper](docs/images/lenovo-iso/all-apps.jpg)](docs/images/lenovo-iso/all-apps.jpg) | [![Arc screensaver showing ocean waves with its clock and weather overlay](docs/images/lenovo-iso/screensaver.jpg)](docs/images/lenovo-iso/screensaver.jpg) |
-| Double-press Down from Home to open the full-screen grid. Folders expand over the wallpaper. | Uses an independent wallpaper source, rotation interval, and overlay settings. The Lenovo ISO defaults to UHD Paper for both Home and the screensaver. |
+| [![More options with the original boot menu and firmware settings](docs/images/gallery-2027-01/boot-recovery.jpg)](docs/images/gallery-2027-01/boot-recovery.jpg) | [![Original GRUB text menu opened from recovery](docs/images/gallery-2027-01/boot-original-text-menu.jpg)](docs/images/gallery-2027-01/boot-original-text-menu.jpg) |
 
-The boot and recovery images come from the published ISO’s virtual install test. The launcher images were captured on a physical Lenovo before the AFLauncher rename. See the [AFLauncher gallery](https://github.com/ashikfaisal123/arclauncher-2.0#screenshots) for widgets, wallpaper controls, and all six icon packs.
+The boot images come from the ISO's virtual install test, including the original GRUB menu reached through recovery.
+
+### AFLauncher on Lenovo
+
+| **Wallpaper-first Home on a Lenovo mini PC** | **Lenovo screensaver with its independent background and clock** |
+| --- | --- |
+| [![Wallpaper-first Home on a Lenovo mini PC](docs/images/gallery-2027-01/lenovo-home.jpg)](docs/images/gallery-2027-01/lenovo-home.jpg) | [![Lenovo screensaver with its independent background and clock](docs/images/gallery-2027-01/lenovo-screensaver.jpg)](docs/images/gallery-2027-01/lenovo-screensaver.jpg) |
+
+| **Fullscreen running-app tabs** | **Fullscreen All Apps with an open folder** |
+| --- | --- |
+| [![Fullscreen running-app tabs](docs/images/lenovo-iso/fullscreen-tabs.jpg)](docs/images/lenovo-iso/fullscreen-tabs.jpg) | [![Fullscreen All Apps with an open folder](docs/images/lenovo-iso/all-apps.jpg)](docs/images/lenovo-iso/all-apps.jpg) |
+
+Home and the screensaver were captured on a physical Lenovo running AFLauncher 2.1.51. The app switcher and folder screenshots are from earlier Lenovo captures. Browse the [AFLauncher feature gallery](https://github.com/ashikfaisal123/AFLauncher#screenshots) for widget, wallpaper, and icon controls.
 
 ## December 1 Monet candidate
 
