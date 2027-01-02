@@ -6,6 +6,8 @@ Rooted Android TV 17 for Intel x86_64 mini PCs. The Lenovo release includes the 
 
 ## Screenshots
 
+[![Neon boot and recovery, Lenovo Home, screensaver, running-app tabs, app folders, and six icon packs](docs/images/gallery-2027-01/feature-collage.jpg)](docs/images/gallery-2027-01/feature-collage.jpg)
+
 ### Neon boot and recovery
 
 [![Neon GRUB boot menu with Android TV and the 15-second countdown](docs/images/gallery-2027-01/boot-front.jpg)](docs/images/gallery-2027-01/boot-front.jpg)
