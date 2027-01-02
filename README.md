@@ -22,7 +22,7 @@ Select the primary boot entry to boot immediately or wait for the 15-second coun
 | --- | --- |
 | [![More options with the original boot menu and firmware settings](docs/images/gallery-2027-01/boot-recovery.jpg)](docs/images/gallery-2027-01/boot-recovery.jpg) | [![Original GRUB text menu opened from recovery](docs/images/gallery-2027-01/boot-original-text-menu.jpg)](docs/images/gallery-2027-01/boot-original-text-menu.jpg) |
 
-The boot images come from the ISO's virtual install test, including the original GRUB menu reached through recovery.
+These boot images come from the last verified virtual install and show the original GRUB menu reached through recovery. The rebranded build changes the primary entry and countdown text to NeonTV OS.
 
 ### AFLauncher on Lenovo
 
